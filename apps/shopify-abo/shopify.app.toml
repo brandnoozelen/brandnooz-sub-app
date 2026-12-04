@@ -1,0 +1,51 @@
+# Shopify-App-Konfiguration, wird mit `shopify app deploy` übertragen.
+# client_id kommt aus dem Dev Dashboard (`shopify app config link`), APP_DOMAIN steht in Sprint A1 fest.
+
+client_id = ""
+name = "brandnooz Abo"
+application_url = "https://APP_DOMAIN/"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
+
+[access_scopes]
+# Geschützte Scopes (Abo-Verträge, Zahlungsmethoden, Kundendaten) brauchen eine Freigabe im
+# Dev Dashboard (SERVER-UND-NAECHSTE-SCHRITTE.md, Abschnitt 3.5).
+scopes = "read_products,write_products,write_purchase_options,read_customers,write_customers,read_orders,write_orders,write_order_edits,write_discounts,read_own_subscription_contracts,write_own_subscription_contracts,read_customer_payment_methods,write_customer_payment_methods"
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = ["https://APP_DOMAIN/api/auth"]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = ["app/uninstalled"]
+  uri = "/api/webhooks"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "/api/webhooks"
+
+  # Ab A4, sobald die Abo-APIs freigegeben sind:
+  # [[webhooks.subscriptions]]
+  # topics = [
+  #   "subscription_contracts/create",
+  #   "subscription_contracts/update",
+  #   "subscription_billing_attempts/success",
+  #   "subscription_billing_attempts/failure",
+  #   "orders/create",
+  #   "orders/paid",
+  # ]
+  # uri = "/api/webhooks"
+
+[app_proxy]
+url = "https://APP_DOMAIN/proxy"
+subpath = "abo"
+prefix = "apps"
+
+[pos]
+embedded = false

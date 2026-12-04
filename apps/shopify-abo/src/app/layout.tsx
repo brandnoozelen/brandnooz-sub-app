@@ -1,0 +1,29 @@
+import type { ReactNode } from "react";
+import { env } from "@/lib/env";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "brandnooz Abo" };
+
+/*
+ * App Bridge muss als erstes, synchrones Skript geladen werden (Shopify-Vorgabe); danach die
+ * Polaris-Webkomponenten. Beide kommen von Shopifys CDN und bleiben dadurch aktuell.
+ */
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="de">
+      <head>
+        <meta name="shopify-api-key" content={env().SHOPIFY_API_KEY} />
+        <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" />
+        <script src="https://cdn.shopify.com/shopifycloud/polaris.js" />
+      </head>
+      <body>
+        <ui-nav-menu>
+          <a href="/" rel="home">
+            Übersicht
+          </a>
+        </ui-nav-menu>
+        {children}
+      </body>
+    </html>
+  );
+}

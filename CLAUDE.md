@@ -10,13 +10,14 @@ pnpm + Turborepo · Next.js 16 App Router · TypeScript strict · PostgreSQL 18 
 ## Aufbau
 
 - `packages/abo-core` (`@bnz-abo/core`): reine Abo-Logik ohne Datenbank, aus wawisys kopiert
-- `packages/db` (`@bnz-abo/db`): Schema, Migrationen, `withShop` (folgt)
-- `apps/shopify-abo`: die App mit Admin, App-Proxy-Portal, Webhooks und Worker (folgt)
+- `packages/db` (`@bnz-abo/db`): Schema, Migrationen, `withShop`, secret-box, Job-Warteschlange
+- `apps/shopify-abo`: die App (Next.js) mit Admin, Webhooks (`/api/webhooks`), Health (`/api/health`), Worker (`RUN_WORKER=1`); `shopify.app.toml`
 - `referenz/` (nicht im Repo): wawisys-Code als Kopiervorlage, wird nie geändert
 
 ## Befehle
 
-- `pnpm install` · `pnpm build` · `pnpm dev`
+- Einmalig lokal: `scripts/db-local-setup.sh`, dann `pnpm --filter @bnz-abo/db db:migrate`
+- `pnpm install` · `pnpm build` · `pnpm dev` (App auf Port 3200)
 - Nach jeder Aufgabe: `pnpm check` (lint + typecheck + test), bei DB-Änderungen zusätzlich `pnpm test:db`
 
 ## Harte Regeln

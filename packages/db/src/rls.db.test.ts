@@ -4,7 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, withShop } from "./client.js";
 import { runMigrations } from "./migrations.js";
 import { claimJob, completeJob, enqueueJob, failJob } from "./queries/jobs.js";
-import { findShopByDomain, markUninstalled, saveShopToken } from "./queries/shops.js";
+import {
+  findShopByDomain,
+  findShopIdByDomain,
+  markUninstalled,
+  saveShopToken,
+} from "./queries/shops.js";
 import { recordWebhook } from "./queries/webhooks.js";
 import { jobs, shops } from "./schema/index.js";
 import { derivedKeyring } from "./secret-box.js";
@@ -99,6 +104,9 @@ describe("RLS je Shop", () => {
     const found = await findShopByDomain(app, domainA, keyring);
     expect(found).toMatchObject({ id: shopA, accessToken: "tok-a", uninstalledAt: null });
     expect(await findShopByDomain(app, `x-${run}.myshopify.com`, keyring)).toBeNull();
+    // ohne Entschlüsseln – klappt auch mit fremdem Schlüssel
+    expect(await findShopIdByDomain(app, domainA)).toEqual({ id: shopA, uninstalledAt: null });
+    await expect(findShopByDomain(app, domainA, derivedKeyring("anders"))).rejects.toThrow();
   });
 
   it("Deinstallation löscht das Token, Neuinstallation hebt sie auf", async () => {

@@ -4,7 +4,14 @@ import globals from "globals";
 
 export default tseslint.config(
   {
-    ignores: ["referenz/**", "**/dist/**", "**/.next/**", "**/coverage/**", "**/drizzle/**", "**/next-env.d.ts"],
+    ignores: [
+      "referenz/**",
+      "**/dist/**",
+      "**/.next/**",
+      "**/coverage/**",
+      "**/drizzle/**",
+      "**/next-env.d.ts",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

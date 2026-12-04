@@ -49,6 +49,23 @@ export async function findShopByDomain(
 }
 
 /**
+ * Nur ID und Status über die Domain, ohne das Token zu entschlüsseln (Webhooks). So scheitern
+ * z. B. app/uninstalled oder shop/redact nie an einem nicht lesbaren Token.
+ */
+export async function findShopIdByDomain(
+  db: Database,
+  domain: string,
+): Promise<{ id: string; uninstalledAt: Date | null } | null> {
+  const rows = await db.execute<{ id: string; uninstalled_at: string | null }>(
+    sql`select id, uninstalled_at from shop_lookup(${domain})`,
+  );
+  const row = rows[0];
+  return row
+    ? { id: row.id, uninstalledAt: row.uninstalled_at ? new Date(row.uninstalled_at) : null }
+    : null;
+}
+
+/**
  * Installation bzw. neues Offline-Token speichern (Token Exchange). Legt den Shop an oder
  * aktualisiert ihn und hebt eine frühere Deinstallation auf. Gibt die Shop-ID zurück.
  */

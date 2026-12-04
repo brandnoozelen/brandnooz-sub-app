@@ -37,15 +37,25 @@ export async function claimJob(db: Database, types: string[]): Promise<ClaimedJo
     : null;
 }
 
-/** Fertig (im Shop-Kontext). */
+/**
+ * Fertig (im Shop-Kontext). `clearPayload`: Eingangsdaten löschen, z. B. Webhook-Bodys mit
+ * Kundendaten, die nach der Verarbeitung nicht mehr gebraucht werden (Datensparsamkeit).
+ */
 export async function completeJob(
   tx: Executor,
   id: string,
   result: Record<string, unknown> = {},
+  options: { clearPayload?: boolean } = {},
 ): Promise<void> {
   await tx
     .update(jobs)
-    .set({ status: "done", result, finishedAt: new Date(), lockedAt: null })
+    .set({
+      status: "done",
+      result,
+      finishedAt: new Date(),
+      lockedAt: null,
+      ...(options.clearPayload ? { payload: {} } : {}),
+    })
     .where(eq(jobs.id, id));
 }
 
