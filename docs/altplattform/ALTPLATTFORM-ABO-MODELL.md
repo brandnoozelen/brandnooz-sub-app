@@ -1,6 +1,6 @@
 # Altplattform: Abo-Modell und Abbildung in der App
 
-Quelle: [subscription_model.pdf](subscription_model.pdf) (55 Seiten) und [database_structure.pdf](database_structure.pdf) (371 Seiten). Beide wurden am 04.12.2026 aus `db/structure.sql` der Altplattform erzeugt (Rails 6.1, PostgreSQL, 128 Tabellen).
+Die Altplattform ist das eigene Rails-System von Brandnooz. Quelle: [subscription_model.pdf](subscription_model.pdf) (55 Seiten) und [database_structure.pdf](database_structure.pdf) (371 Seiten). Beide wurden am 04.12.2026 aus `db/structure.sql` der Altplattform erzeugt (Rails 6.1, PostgreSQL, 128 Tabellen).
 Die Dateien beschreiben nur Struktur und Logik, sie enthalten keine Kundendaten.
 Gebraucht werden sie für **Sprint A9 (Umzug)**: Export-Format, Probelauf, Import. Außerdem helfen sie in A3/A6, wenn das bisherige Verhalten nachgebaut werden soll.
 
@@ -62,7 +62,7 @@ Ein Abo hat **kein eigenes Zahlungsprofil**. Es nutzt das Profil der Erstbestell
 - **brandnooz Prime**: `customer_upgrades`, ein eigenes Mitgliedschaftsmodell mit Status `running`/`cancelled`, kein Box-Abo
 - `orders.ship_within_subscription_id`: Produkte „im Abo mitschicken“, manuelle Verknüpfung. Klären, ob die App das braucht.
 
-## Offen für den Export (an den Betreiber der Altplattform)
+## Offen für den Export (Rails-Team Brandnooz)
 1. Format von `provider_references` je Anbieter (Beispiel ohne echte Daten)
 2. Der **nächste Termin** wird nicht gespeichert, sondern ergibt sich aus `last_ordered_version` und den Ausgaben (`editions`). Der Export soll ihn deshalb fertig berechnet mitliefern.
 3. Pausen: Zählweise ab 1. November oder ab Kalenderjahr

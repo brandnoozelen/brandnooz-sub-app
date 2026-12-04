@@ -80,7 +80,7 @@ A-Record (+ AAAA) auf die Server-IP setzen – vor dem Caddy-Start, sonst kein Z
 | 6 | API-Zugang Adyen (API-Key, Merchant Account, Webhook-HMAC) | Brandnooz | A0-Echttest, A5 |
 | 7 | GoCardless Access Token + Webhook-Secret | Brandnooz | A0-Echttest, A5 |
 | 8 | PayPal: Reference Transactions aktiv, gleiches Geschäftskonto | Brandnooz/PayPal | A0, A9 |
-| 9 | Betreiber Altplattform: Abrechnung stoppen ohne Widerruf (schriftlich) + Export-Format | Len | A9 |
+| 9 | Altplattform = eigenes Rails-System von Brandnooz: Export bauen (Ticket `docs/umzug/TICKET-Export-Altplattform.md`), Abrechnung ab Stichtag stoppen ohne Widerruf | Brandnooz (Rails-Team) | A9 |
 | 10 | Welpenschutz a/b, Feiertage | Len/Brandnooz | A3 |
 | 11 | Mails SMTP / Klaviyo | Len/Brandnooz | A4 |
 | 12 | Kundenkonto-Modus klassisch/neu | Brandnooz | A6 |
