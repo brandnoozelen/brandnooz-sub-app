@@ -27,5 +27,5 @@ extensions/*/dist/
 npm-debug.log*
 pnpm-debug.log*
 
-# Große Kunden-Rohdaten, nicht ins Repo
-Shopify brandnooz - project breakdown*.xlsx
+# Nur lokale Referenz, nicht ins Repo: wawisys-Quellcode (Kopiervorlage) und Brandnooz-Breakdown
+referenz/
