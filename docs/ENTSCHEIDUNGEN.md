@@ -9,3 +9,11 @@ Abweichungen vom Konzept (`docs/konzept/KONZEPT.md`) und neue Festlegungen. Neue
 5. **Lokal ohne Docker** (04.12.2026). Entwickelt wird gegen das lokale Homebrew-Postgres (`scripts/db-local-setup.sh`, derzeit Version 16); auf dem Server läuft Postgres 18 in Docker. Die Migrationen nutzen nichts, was es erst ab 17 gibt.
 6. **Shopify ohne SDK** (04.12.2026). Session-Token-Prüfung, Token Exchange, Webhook-HMAC und GraphQL-Client sind klein und selbst geschrieben (`apps/shopify-abo/src/lib/shopify/`, mit Tests). Keine Abhängigkeit von `@shopify/shopify-api`.
 7. **Offen (A0): ablaufende Offline-Tokens.** Der Token Exchange erkennt `expires_in`/`refresh_token` und warnt im Log; Refresh wird ergänzt, falls Shopify das für diese App verlangt.
+8. **Datenmodell A2** (04.12.2026). Grundlage ist das Schema aus wawisys (`subscription-contracts.ts`), mit Shopify-GIDs statt eigener Artikel, Kunden und Bestellungen. Neu sind:
+   - `billing_provider` (Weg A/B) und die verschlüsselte Zahlungsreferenz
+   - `billing_from` als Stichtag der Kohorte. Die Datenbank verbietet, Weg B ohne Referenz freizuschalten.
+   - Pausen-Zähler je Jahr, Geschenk-Abo und Welpenschutz-Einstellungen je Shop
+
+   Adressen speichert die App nicht doppelt, sie liegen am Shopify-Vertrag.
+9. **Preisstufen in Shopify** (04.12.2026). Ein Selling Plan kennt höchstens zwei Preisregeln. Möglich sind deshalb Grundrabatt plus eine Staffel oder Probezeit plus Grundrabatt. Mehr meldet die Plan-Prüfung (`sellingPlanIssues`), bevor übertragen wird. „Erste Box gratis“ = Grundrabatt 100 %, ab Lieferung 2 kein Rabatt.
+10. **Prepaid in Shopify** (04.12.2026). Abgerechnet wird alle n Monate, geliefert monatlich. Geschenk-Abos enden nach dem Block (`maxCycles` 1). Prepaid für sich selbst läuft ohne Ende weiter; nach dem Block stellt die App den Vertrag auf monatlich um (A4).

@@ -68,6 +68,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@bnz-abo/core':
+        specifier: workspace:*
+        version: link:../abo-core
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(postgres@3.4.9)

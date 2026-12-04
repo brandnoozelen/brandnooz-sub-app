@@ -1,4 +1,16 @@
-import { eq, shops, type ClaimedJob, type Tx } from "@bnz-abo/db";
+import {
+  eq,
+  getPlan,
+  listPlanProducts,
+  markPlanSynced,
+  planTerms,
+  shops,
+  type ClaimedJob,
+  type Tx,
+} from "@bnz-abo/db";
+import { PLAN_SYNC_JOB } from "@/lib/plans/jobs";
+import { syncPlan } from "@/lib/plans/sync";
+import { offlineAdmin } from "@/lib/shopify/auth";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
 
 export interface HandlerResult {
@@ -33,6 +45,37 @@ async function handleWebhook(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   }
 }
 
+/** Plan nach Shopify übertragen; Fehler werden am Plan vermerkt und der Job wiederholt. */
+async function handlePlanSync(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const planId = String(job.payload.planId ?? "");
+  const plan = await getPlan(tx, planId);
+  if (!plan) return { result: { note: "Plan gelöscht" } };
+  const [shop] = await tx
+    .select({ domain: shops.domain })
+    .from(shops)
+    .where(eq(shops.id, job.shopId));
+  if (!shop) throw new Error("Shop fehlt");
+  const products = await listPlanProducts(tx, planId);
+  try {
+    const result = await syncPlan(await offlineAdmin(shop.domain), {
+      id: plan.id,
+      terms: planTerms(plan),
+      position: plan.position,
+      shopifyGroupGid: plan.shopifyGroupGid,
+      shopifyPlanGid: plan.shopifyPlanGid,
+      productGids: products.flatMap((p) => (p.productGid ? [p.productGid] : [])),
+      variantGids: products.flatMap((p) => (p.variantGid ? [p.variantGid] : [])),
+    });
+    await markPlanSynced(tx, planId, result);
+    return { result };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await markPlanSynced(tx, planId, { error: message });
+    throw error;
+  }
+}
+
 export const HANDLERS: Record<string, Handler> = {
   [WEBHOOK_JOB]: handleWebhook,
+  [PLAN_SYNC_JOB]: handlePlanSync,
 };

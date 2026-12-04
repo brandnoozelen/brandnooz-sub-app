@@ -27,6 +27,7 @@
     "db:migrate": "pnpm build && node dist/migrate.js"
   },
   "dependencies": {
+    "@bnz-abo/core": "workspace:*",
     "drizzle-orm": "0.45.4",
     "postgres": "3.4.9"
   },
