@@ -39,12 +39,12 @@ Nach dem Anlegen IP in `.env.server` eintragen und in `~/.ssh/config`:
 ```
 Host abo
   HostName <IPv4>
-  User root
+  User admin   # nach deploy/server-setup.sh; davor einmal als root
   IdentityFile ~/.ssh/abo_hetzner
   IdentitiesOnly yes
 ```
 
-### Grundeinrichtung (Sprint A1, macht Claude per SSH)
+### Grundeinrichtung (Sprint A1, macht Claude per SSH) – Skript `deploy/server-setup.sh`, Ablauf in `docs/DEPLOYMENT.md`
 
 1. Updates, Zeitzone Europe/Berlin, unattended-upgrades, fail2ban
 2. Benutzer `deploy` mit `abo_deploy.pub`, root-Login + Passwort-Login aus
