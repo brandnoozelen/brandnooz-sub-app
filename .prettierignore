@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+**/drizzle/meta/**
+**/.next/**
+**/dist/**
+referenz/**
+docs/**/*.pdf
+docs/konzept/KONZEPT.md

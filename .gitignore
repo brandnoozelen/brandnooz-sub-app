@@ -29,3 +29,6 @@ pnpm-debug.log*
 
 # Nur lokale Referenz, nicht ins Repo: wawisys-Quellcode (Kopiervorlage) und Brandnooz-Breakdown
 referenz/
+
+# Turbo
+.turbo/
