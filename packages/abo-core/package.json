@@ -5,13 +5,30 @@
   "type": "module",
   "description": "Reine Abo-Logik ohne Datenbank (aus wawisys Phase S übernommen)",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./subscriptions": { "types": "./dist/subscription-rules.d.ts", "default": "./dist/subscription-rules.js" },
-    "./boxes": { "types": "./dist/box-rules.d.ts", "default": "./dist/box-rules.js" },
-    "./metrics": { "types": "./dist/subscription-metrics.d.ts", "default": "./dist/subscription-metrics.js" },
-    "./mail": { "types": "./dist/mail-template-rules.d.ts", "default": "./dist/mail-template-rules.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./subscriptions": {
+      "types": "./dist/subscription-rules.d.ts",
+      "default": "./dist/subscription-rules.js"
+    },
+    "./boxes": {
+      "types": "./dist/box-rules.d.ts",
+      "default": "./dist/box-rules.js"
+    },
+    "./metrics": {
+      "types": "./dist/subscription-metrics.d.ts",
+      "default": "./dist/subscription-metrics.js"
+    },
+    "./mail": {
+      "types": "./dist/mail-template-rules.d.ts",
+      "default": "./dist/mail-template-rules.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint .",
