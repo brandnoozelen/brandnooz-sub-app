@@ -1,0 +1,10 @@
+# Secret-Scan (CI-Job „sicherheit“). Standardregeln plus Ausnahmen für Platzhalter – nie für echte Werte.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Lokale Entwicklungs- und Testwerte"
+regexes = [
+  '''abo_owner:abo_owner''',
+  '''abo_app:abo_app''',
+]

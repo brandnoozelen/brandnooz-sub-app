@@ -1,0 +1,93 @@
+# Stack auf dem Hetzner-Server (/opt/shopify-abo). Images aus GHCR (.github/workflows/ci.yml),
+# Secrets in /opt/shopify-abo/.env (Vorlage deploy/.env.example). Anleitung: docs/DEPLOYMENT.md
+#   docker compose -f compose.yml up -d
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    image: ghcr.io/brandnoozelen/brandnooz-sub-app:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment: &appenv
+      DATABASE_URL: postgres://abo_app:${ABO_APP_PASSWORD}@db:5432/abo
+      MIGRATION_DATABASE_URL: postgres://abo_owner:${ABO_OWNER_PASSWORD}@db:5432/abo
+      ENCRYPTION_KEYS: ${ENCRYPTION_KEYS}
+      SHOPIFY_API_KEY: ${SHOPIFY_API_KEY}
+      SHOPIFY_API_SECRET: ${SHOPIFY_API_SECRET}
+      SHOPIFY_API_VERSION: ${SHOPIFY_API_VERSION:-2026-10}
+      SHOPIFY_APP_URL: https://${APP_DOMAIN}
+      RUN_WORKER: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Gleiches Image, nur Jobs (Planer, Abbuchungen, Webhooks). Keine Migration, kein Port nach außen.
+  worker:
+    image: ghcr.io/brandnoozelen/brandnooz-sub-app:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: ["node", "apps/shopify-abo/server.js"]
+    environment:
+      <<: *appenv
+      RUN_WORKER: "1"
+    depends_on:
+      app:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      ABO_OWNER_PASSWORD: ${ABO_OWNER_PASSWORD}
+      ABO_APP_PASSWORD: ${ABO_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d abo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 256mb
+
+  # Täglicher Dump (22:30 UTC) ins Volume `backups`, 14 Tage. Kopie auf die Storage Box:
+  # docs/DEPLOYMENT.md (Abschnitt Backups).
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: abo
+      BACKUP_DIR: /backups
+      BACKUP_KEEP_DAYS: "14"
+    volumes:
+      - ./postgres/backup.sh:/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  backups:
+  caddy_data:
+  caddy_config:

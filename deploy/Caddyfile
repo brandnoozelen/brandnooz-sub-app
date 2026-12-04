@@ -1,0 +1,16 @@
+# TLS automatisch über Let's Encrypt. Der A-/AAAA-Record von APP_DOMAIN muss vorher auf den
+# Server zeigen, sonst gibt es kein Zertifikat.
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000 {
+		health_uri /api/health
+	}
+	log {
+		output stdout
+		format console
+	}
+}
