@@ -1,7 +1,7 @@
 import type { GiftInfo, PlanTerms } from "@bnz-abo/core/subscriptions";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.js";
-import { contractEvents, contractLines, contracts } from "../schema/index.js";
+import { cancellations, contractEvents, contractLines, contracts } from "../schema/index.js";
 import { open, seal, type Keyring } from "../secret-box.js";
 
 export type Contract = typeof contracts.$inferSelect;
@@ -143,4 +143,94 @@ export async function activateBilling(
     actor: "merchant",
     details: { billingFrom: from },
   });
+}
+
+/** Platzhalter für gelöschte E-Mail-Adressen (Spalte ist Pflicht). `.invalid` wird nie zugestellt. */
+export const REDACTED_EMAIL = "geloescht@anonym.invalid";
+
+export interface RedactResult {
+  /** Abo-Nummern, deren Kundendaten gelöscht wurden */
+  redacted: number[];
+  /** Laufende Abos (aktiv, pausiert, gekündigt mit Restlieferungen): bleiben, Vertrag besteht */
+  kept: number[];
+  cancellations: number;
+}
+
+/**
+ * DSGVO-Löschung eines Kunden (Webhook customers/redact). Beendete Abos werden anonymisiert:
+ * E-Mail, Shopify-Kunde, Geschenkangaben, Kündigungsgrund, Verlaufsdetails und die lokale Kopie der
+ * Zahlungsreferenz. Abo, Zyklen und Beträge bleiben für Buchhaltung und Auswertung. Beim Anbieter
+ * wird nichts widerrufen (CLAUDE.md Regel 3). Laufende Abos bleiben unverändert – Shopify schickt
+ * den Webhook erst, wenn der Kunde 6 Monate nicht bestellt hat; trifft er doch eins, prüft der Händler.
+ */
+export async function redactCustomer(
+  tx: Tx,
+  shopId: string,
+  who: { customerGid: string | null; email: string | null },
+): Promise<RedactResult> {
+  const email = who.email?.trim().toLowerCase() || null;
+  const match = [
+    ...(who.customerGid ? [eq(contracts.shopifyCustomerGid, who.customerGid)] : []),
+    ...(email ? [eq(contracts.email, email)] : []),
+  ];
+  if (match.length === 0) return { redacted: [], kept: [], cancellations: 0 };
+
+  const found = await tx
+    .select({ id: contracts.id, number: contracts.number, status: contracts.status })
+    .from(contracts)
+    .where(or(...match));
+  const done = found.filter((c) => c.status === "ended" || c.status === "failed");
+  const kept = found.filter((c) => !done.includes(c)).map((c) => c.number);
+  const ids = done.map((c) => c.id);
+
+  if (ids.length > 0) {
+    await tx
+      .update(contracts)
+      .set({
+        email: REDACTED_EMAIL,
+        shopifyCustomerGid: null,
+        paymentRefEncrypted: null,
+        // Ohne Referenz darf Weg B nicht freigeschaltet sein (contracts_values)
+        billingFrom: null,
+        nextBillingAt: null,
+        giftInfo: null,
+        cancelReason: null,
+      })
+      .where(inArray(contracts.id, ids));
+    await tx
+      .update(contractEvents)
+      .set({ details: {} })
+      .where(inArray(contractEvents.contractId, ids));
+    await tx
+      .insert(contractEvents)
+      .values(ids.map((contractId) => ({ shopId, contractId, type: "redacted", actor: "system" })));
+  }
+
+  // Kündigungen zu gelöschten Abos und solche ohne zugeordnetes Abo mit derselben E-Mail
+  const cancellationMatch = [
+    ...(ids.length > 0 ? [inArray(cancellations.contractId, ids)] : []),
+    ...(email
+      ? [and(isNull(cancellations.contractId), sql`lower(trim(${cancellations.email})) = ${email}`)]
+      : []),
+  ];
+  const anonymized =
+    cancellationMatch.length === 0
+      ? []
+      : await tx
+          .update(cancellations)
+          .set({
+            name: "gelöscht",
+            email: REDACTED_EMAIL,
+            contract: "",
+            reason: "",
+            decisionNote: null,
+          })
+          .where(or(...cancellationMatch))
+          .returning({ id: cancellations.id });
+
+  return {
+    redacted: done.map((c) => c.number),
+    kept,
+    cancellations: anonymized.length,
+  };
 }

@@ -8,6 +8,8 @@ import {
   createContract,
   getContract,
   readPaymentRef,
+  redactCustomer,
+  REDACTED_EMAIL,
   type NewContract,
 } from "./queries/contracts.js";
 import {
@@ -18,7 +20,7 @@ import {
   type PlanInput,
 } from "./queries/plans.js";
 import { saveShopToken } from "./queries/shops.js";
-import { billingCycles, contracts, plans } from "./schema/index.js";
+import { billingCycles, cancellations, contractEvents, contracts, plans } from "./schema/index.js";
 import { derivedKeyring } from "./secret-box.js";
 
 const OWNER_URL =
@@ -245,5 +247,91 @@ describe("Löschen des Shops", () => {
       sql`select count(*)::int as n from ${contracts} where shop_id = ${shop}`,
     );
     expect([p!.n, c!.n]).toEqual([0, 0]);
+  });
+});
+
+describe("Löschen eines Kunden", () => {
+  it("customers/redact anonymisiert beendete Abos, laufende bleiben, fremder Shop unberührt", async () => {
+    const shop = await saveShopToken(
+      app,
+      { domain: `cr-${run}.myshopify.com`, accessToken: "x", scopes: "" },
+      keyring,
+    );
+    const customerGid = "gid://shopify/Customer/77";
+    const ended = await withShop(app, shop, (tx) =>
+      createContract(
+        tx,
+        shop,
+        base({
+          email: "Erika@Example.com",
+          shopifyCustomerGid: customerGid,
+          status: "ended",
+          billingProvider: "adyen",
+          paymentRef: { provider: "adyen", shopperReference: "S1", storedPaymentMethodId: "P1" },
+          billingFrom: "2026-01-21",
+          giftInfo: { recipientEmail: "x@example.com", message: "Hallo", from: "Erika" },
+        }),
+        keyring,
+      ),
+    );
+    // Gleiche E-Mail ohne Shopify-Kunde (z. B. Import), noch aktiv
+    const active = await withShop(app, shop, (tx) =>
+      createContract(tx, shop, base({ email: "erika@example.com" }), keyring),
+    );
+    const other = await withShop(app, shopB, (tx) =>
+      createContract(tx, shopB, base({ email: "erika@example.com", status: "ended" }), keyring),
+    );
+    await withShop(app, shop, async (tx) => {
+      await tx.insert(cancellations).values([
+        {
+          shopId: shop,
+          contractId: ended.id,
+          name: "Erika M.",
+          email: "erika@example.com",
+          contract: "1",
+          kind: "ordinary",
+        },
+        {
+          shopId: shop,
+          name: "Erika M.",
+          email: " Erika@Example.com",
+          contract: "?",
+          kind: "ordinary",
+        },
+      ]);
+    });
+
+    const result = await withShop(app, shop, (tx) =>
+      redactCustomer(tx, shop, { customerGid, email: "erika@example.com" }),
+    );
+    expect(result).toEqual({ redacted: [ended.number], kept: [active.number], cancellations: 2 });
+
+    const [e, a] = await withShop(app, shop, async (tx) => [
+      await getContract(tx, ended.id),
+      await getContract(tx, active.id),
+    ]);
+    expect(e).toMatchObject({
+      email: REDACTED_EMAIL,
+      shopifyCustomerGid: null,
+      paymentRefEncrypted: null,
+      billingFrom: null,
+      giftInfo: null,
+    });
+    expect(a!.email).toBe("erika@example.com");
+    const events = await withShop(app, shop, (tx) =>
+      tx.select().from(contractEvents).where(eq(contractEvents.contractId, ended.id)),
+    );
+    expect(events.map((ev) => ev.type).sort()).toEqual(["created", "redacted"]);
+    const rows = await withShop(app, shop, (tx) => tx.select().from(cancellations));
+    expect(rows.every((r) => r.email === REDACTED_EMAIL && r.name === "gelöscht")).toBe(true);
+    const o = await withShop(app, shopB, (tx) => getContract(tx, other.id));
+    expect(o!.email).toBe("erika@example.com");
+  });
+
+  it("ohne Kunde und E-Mail passiert nichts", async () => {
+    const result = await withShop(app, shopA, (tx) =>
+      redactCustomer(tx, shopA, { customerGid: null, email: "  " }),
+    );
+    expect(result).toEqual({ redacted: [], kept: [], cancellations: 0 });
   });
 });

@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 /**
- * Ohne id_token in der URL (z. B. Neuladen im Admin): Session-Token bei App Bridge holen und die
- * Seite mit id_token neu laden, damit der Server den Shop kennt.
+ * Ohne gültiges id_token in der URL (Neuladen, Link innerhalb der App): Session-Token bei App Bridge
+ * holen und die Seite damit neu laden. Außerhalb des Shopify-Admins gibt es kein Token – dann ein Hinweis.
  */
 export function SessionBounce() {
+  const [outside, setOutside] = useState(false);
   useEffect(() => {
     void (async () => {
-      const token = await window.shopify?.idToken();
-      if (!token) return;
+      const token = await window.shopify?.idToken().catch(() => null);
+      if (!token) {
+        setOutside(true);
+        return;
+      }
       const url = new URL(window.location.href);
       url.searchParams.set("id_token", token);
       window.location.replace(url.toString());
@@ -19,7 +23,9 @@ export function SessionBounce() {
   return (
     <s-page heading="brandnooz Abo">
       <s-section>
-        <s-paragraph>Wird geladen …</s-paragraph>
+        <s-paragraph>
+          {outside ? "Diese App wird im Shopify-Admin geöffnet." : "Wird geladen …"}
+        </s-paragraph>
       </s-section>
     </s-page>
   );

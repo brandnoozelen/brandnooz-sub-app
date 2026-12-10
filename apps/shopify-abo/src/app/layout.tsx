@@ -21,6 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a href="/" rel="home">
             Übersicht
           </a>
+          <a href="/plaene">Abo-Pläne</a>
         </ui-nav-menu>
         {children}
       </body>

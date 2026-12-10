@@ -4,6 +4,7 @@ import {
   listPlanProducts,
   markPlanSynced,
   planTerms,
+  redactCustomer,
   shops,
   type ClaimedJob,
   type Tx,
@@ -12,6 +13,15 @@ import { PLAN_SYNC_JOB } from "@/lib/plans/jobs";
 import { syncPlan } from "@/lib/plans/sync";
 import { offlineAdmin } from "@/lib/shopify/auth";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
+import { z } from "zod";
+
+/** customers/redact: Shopify schickt die Kunden-ID als Zahl, die E-Mail kann fehlen. */
+const redactBody = z.object({
+  customer: z.object({
+    id: z.union([z.number(), z.string()]).nullish(),
+    email: z.string().nullish(),
+  }),
+});
 
 export interface HandlerResult {
   result?: Record<string, unknown>;
@@ -34,12 +44,20 @@ async function handleWebhook(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
       await tx.delete(shops).where(eq(shops.id, job.shopId));
       return { result: { deleted: "shop" } };
     case "customers/data_request":
-      // Bis A2 speichert die App keine Kundendaten außer kurzzeitig in Webhook-Jobs.
       // TODO A6: Auskunft aus Verträgen zusammenstellen und an den Händler schicken.
-      return { result: { note: "keine gespeicherten Kundendaten" }, clearPayload: true };
-    case "customers/redact":
-      // TODO A2: Kundendaten in Verträgen anonymisieren, sobald es sie gibt.
-      return { result: { note: "keine gespeicherten Kundendaten" }, clearPayload: true };
+      return { result: { note: "Auskunft folgt in A6" }, clearPayload: true };
+    case "customers/redact": {
+      const { customer } = redactBody.parse(job.payload.body);
+      const result = await redactCustomer(tx, job.shopId, {
+        customerGid: customer.id == null ? null : `gid://shopify/Customer/${customer.id}`,
+        email: customer.email ?? null,
+      });
+      if (result.kept.length > 0)
+        console.warn(
+          `[redact] ${String(job.payload.shop)}: laufende Abos ${result.kept.join(", ")} nicht gelöscht – bitte prüfen`,
+        );
+      return { result: { ...result }, clearPayload: true };
+    }
     default:
       return { result: { note: `noch kein Handler für ${topic}` }, clearPayload: true };
   }
@@ -55,7 +73,8 @@ async function handlePlanSync(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
     .from(shops)
     .where(eq(shops.id, job.shopId));
   if (!shop) throw new Error("Shop fehlt");
-  const products = await listPlanProducts(tx, planId);
+  // Inaktiv: Gruppe bleibt in Shopify, hängt aber an keinem Produkt – im Checkout nicht kaufbar
+  const products = plan.active ? await listPlanProducts(tx, planId) : [];
   try {
     const result = await syncPlan(await offlineAdmin(shop.domain), {
       id: plan.id,

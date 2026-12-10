@@ -1,24 +1,11 @@
-import { authenticateAdmin } from "@/lib/shopify/auth";
+import { adminFromSearchParams, type AdminSearchParams } from "@/lib/admin-page";
 import { SessionBounce } from "./session-bounce";
 
-interface Props {
-  searchParams: Promise<Record<string, string | undefined>>;
-}
+/** Startseite im Shopify-Admin: Verbindung und Einstieg. */
+export default async function Home({ searchParams }: { searchParams: AdminSearchParams }) {
+  const ctx = await adminFromSearchParams(searchParams);
+  if (!ctx) return <SessionBounce />;
 
-/** Startseite im Shopify-Admin. A1: zeigt, dass Installation und Admin-API funktionieren. */
-export default async function Home({ searchParams }: Props) {
-  const { id_token: idToken, embedded } = await searchParams;
-  if (!idToken) {
-    if (embedded === "1") return <SessionBounce />;
-    return (
-      <main style={{ fontFamily: "system-ui", padding: 32 }}>
-        <h1>brandnooz Abo</h1>
-        <p>Diese App wird im Shopify-Admin geöffnet.</p>
-      </main>
-    );
-  }
-
-  const ctx = await authenticateAdmin(idToken);
   const data = await ctx.admin.graphql<{ shop: { name: string; currencyCode: string } }>(
     `{ shop { name currencyCode } }`,
   );
@@ -32,8 +19,11 @@ export default async function Home({ searchParams }: Props) {
         </s-paragraph>
         <s-badge tone="success">App installiert</s-badge>
       </s-section>
-      <s-section heading="Nächste Schritte">
-        <s-paragraph>Abo-Pläne, Verträge und Abrechnung folgen in den Sprints A2–A5.</s-paragraph>
+      <s-section heading="Abo-Pläne">
+        <s-paragraph>
+          Pläne anlegen, Produkten zuordnen und als Kaufoption nach Shopify übertragen.
+        </s-paragraph>
+        <s-button href="/plaene">Zu den Plänen</s-button>
       </s-section>
     </s-page>
   );

@@ -18,6 +18,7 @@ import {
 } from "@bnz-abo/core";
 import type { PlanInput } from "@bnz-abo/db";
 import { z } from "zod";
+import { sellingPlanIssues } from "./selling-plan";
 
 export const DISCOUNT_TYPES = {
   none: "Kein Rabatt",
@@ -188,6 +189,8 @@ export function parsePlanForm(
     terms.intervalCount = 1;
   }
   for (const issue of planIssues(terms)) fieldErrors[issue.field] ??= issue.message;
+  // Abo-App: was Shopify als Selling Plan nicht abbilden kann, gar nicht erst speichern
+  for (const issue of sellingPlanIssues(terms)) fieldErrors[issue.field] ??= issue.message;
   if (flags.isGift && !prepaid) fieldErrors.prepaidDeliveries = "Geschenk-Abos sind Prepaid.";
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
   return {
@@ -199,4 +202,71 @@ export function parsePlanForm(
       pauseLimitPerYear: parsed.data.pauseLimitPerYear,
     },
   };
+}
+
+/** Cent → „2,50“ für Eingabefelder */
+const priceText = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
+function discountFields(discount: Discount): { type: string; value: string } {
+  if (discount.type === "none") return { type: "none", value: "" };
+  if (discount.type === "percent") return { type: "percent", value: String(discount.value) };
+  return { type: discount.type, value: priceText(discount.value) };
+}
+
+/** Gespeicherten Plan in Formularwerte umwandeln (Gegenstück zu `parsePlanForm`). */
+export function planToFormValues(plan: PlanInput): Record<string, string> {
+  const text = (n: number | null | undefined) => (n == null ? "" : String(n));
+  const discount = discountFields(plan.discount);
+  const values: Record<string, string> = {
+    name: plan.name,
+    intervalCount: String(plan.intervalCount),
+    intervalUnit: plan.intervalUnit,
+    minDeliveries: text(plan.minDeliveries),
+    maxDeliveries: text(plan.maxDeliveries),
+    pauseLimitPerYear: text(plan.pauseLimitPerYear),
+    discountType: discount.type,
+    discountValue: discount.value,
+    giftVariantId: plan.gift?.variantId ?? "",
+    giftTitle: plan.gift?.title ?? "",
+    giftQuantity: plan.gift ? String(plan.gift.quantity) : "1",
+    giftDelivery: plan.gift ? String(plan.gift.delivery) : "1",
+    trialDays: text(plan.trial?.days),
+    trialPercent: text(plan.trial?.percent),
+    fixedDays: plan.fixed?.days.join(", ") ?? "",
+    fixedCutoff: text(plan.fixed?.cutoffDays),
+    prepaidDeliveries: text(plan.prepaid?.deliveries),
+    prepaidAfter: plan.prepaid?.after ?? "end",
+  };
+  for (let i = 0; i < STEP_ROWS; i++) {
+    const step = plan.discountSteps[i];
+    const d = step ? discountFields(step.discount) : { type: "none", value: "" };
+    values[`stepFrom${i}`] = step ? String(step.from) : "";
+    values[`stepType${i}`] = d.type;
+    values[`stepValue${i}`] = d.value;
+  }
+  return values;
+}
+
+/** Produkte bzw. Varianten aus der Auswahl (verstecktes Feld „products“, JSON). */
+const planProductsSchema = z
+  .array(
+    z.union([
+      z.object({
+        productGid: z.string().regex(/^gid:\/\/shopify\/Product\/\d+$/),
+        title: z.string().max(255),
+      }),
+      z.object({ variantGid: z.string().regex(VARIANT_GID), title: z.string().max(255) }),
+    ]),
+  )
+  .max(250);
+
+export type PlanProductTarget = z.infer<typeof planProductsSchema>[number];
+
+export function parsePlanProducts(json: string): PlanProductTarget[] | null {
+  try {
+    const parsed = planProductsSchema.safeParse(JSON.parse(json || "[]"));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
