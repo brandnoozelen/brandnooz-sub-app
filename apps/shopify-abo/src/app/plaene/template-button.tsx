@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { createBrandnoozPlans } from "./actions";
-import { submitWithToken } from "./submit";
+import { submitWithToken } from "../submit";
 
 /** Legt die Brandnooz-Vorlage an und lädt die Liste neu. */
 export function TemplateButton() {

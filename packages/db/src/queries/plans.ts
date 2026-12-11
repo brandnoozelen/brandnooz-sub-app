@@ -56,6 +56,11 @@ export async function getPlan(tx: Tx, id: string): Promise<Plan | null> {
   return row ?? null;
 }
 
+export async function getPlanByShopifyPlanGid(tx: Tx, gid: string): Promise<Plan | null> {
+  const [row] = await tx.select().from(plans).where(eq(plans.shopifyPlanGid, gid));
+  return row ?? null;
+}
+
 /** Bedingungen eines Plans, wie sie beim Abschluss am Vertrag festgehalten werden */
 export function planTerms(plan: Plan): PlanTerms {
   return {

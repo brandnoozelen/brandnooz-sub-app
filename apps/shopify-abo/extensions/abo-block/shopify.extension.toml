@@ -1,0 +1,7 @@
+# Theme-App-Block „Abo-Auswahl“ (Konzept §7, Sprint A3). Wird mit `shopify app deploy` übertragen.
+api_version = "2026-10"
+
+[[extensions]]
+name = "Abo-Auswahl"
+handle = "abo-auswahl"
+type = "theme"

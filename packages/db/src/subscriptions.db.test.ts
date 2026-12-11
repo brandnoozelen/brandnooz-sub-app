@@ -19,6 +19,13 @@ import {
   setPlanProducts,
   type PlanInput,
 } from "./queries/plans.js";
+import {
+  deleteEdition,
+  getEditionByMonth,
+  getShopSettings,
+  listEditions,
+  saveEdition,
+} from "./queries/editions.js";
 import { saveShopToken } from "./queries/shops.js";
 import { billingCycles, cancellations, contractEvents, contracts, plans } from "./schema/index.js";
 import { derivedKeyring } from "./secret-box.js";
@@ -333,5 +340,63 @@ describe("Löschen eines Kunden", () => {
       redactCustomer(tx, shopA, { customerGid: null, email: "  " }),
     );
     expect(result).toEqual({ redacted: [], kept: [], cancellations: 0 });
+  });
+});
+
+describe("Ausgaben und Einstellungen", () => {
+  const feb = {
+    month: "2027-02",
+    title: "Februar 2027",
+    saleFrom: "2027-01-15",
+    saleUntil: "2027-03-15",
+    deliveryNote: "",
+  };
+
+  it("je Monat eine Ausgabe, Ändern überschreibt, fremder Shop sieht nichts", async () => {
+    await withShop(app, shopA, (tx) => saveEdition(tx, shopA, feb));
+    await withShop(app, shopA, (tx) =>
+      saveEdition(tx, shopA, { ...feb, deliveryNote: " Versand ab 25. Februar " }),
+    );
+    const rows = await withShop(app, shopA, (tx) => listEditions(tx));
+    expect(rows.filter((r) => r.month === "2027-02")).toMatchObject([
+      { deliveryNote: "Versand ab 25. Februar", saleFrom: "2027-01-15" },
+    ]);
+    expect(await withShop(app, shopB, (tx) => getEditionByMonth(tx, "2027-02"))).toBeNull();
+    await withShop(app, shopA, (tx) => deleteEdition(tx, "2027-02"));
+    expect(await withShop(app, shopA, (tx) => getEditionByMonth(tx, "2027-02"))).toBeNull();
+  });
+
+  it("Verkaufsfenster rückwärts verbietet die Datenbank", async () => {
+    await expect(
+      withShop(app, shopA, (tx) => saveEdition(tx, shopA, { ...feb, saleUntil: "2027-01-01" })),
+    ).rejects.toThrow();
+  });
+
+  it("Einstellungen: Vorgaben werden beim ersten Lesen angelegt", async () => {
+    const settings = await withShop(app, shopB, (tx) => getShopSettings(tx, shopB));
+    expect(settings).toMatchObject({
+      puppyProtectionDays: 7,
+      puppyProtectionMode: "shift",
+      holidayRegion: "DE",
+    });
+    const again = await withShop(app, shopB, (tx) => getShopSettings(tx, shopB));
+    expect(again.puppyProtectionDays).toBe(7);
+  });
+
+  it("Startausgabe und Details landen am Vertrag", async () => {
+    const { id } = await withShop(app, shopA, (tx) =>
+      createContract(
+        tx,
+        shopA,
+        base({ startEdition: "2027-02", details: { firstRenewal: "2027-02-21" } }),
+        keyring,
+      ),
+    );
+    const c = await withShop(app, shopA, (tx) => getContract(tx, id));
+    expect(c!.startEdition).toBe("2027-02");
+    const [ev] = await withShop(app, shopA, (tx) =>
+      tx.select().from(contractEvents).where(eq(contractEvents.contractId, id)),
+    );
+    expect(ev!.details).toEqual({ firstRenewal: "2027-02-21" });
   });
 });

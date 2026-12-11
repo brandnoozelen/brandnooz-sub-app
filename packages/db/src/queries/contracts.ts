@@ -36,6 +36,10 @@ export interface NewContract {
   cancelledAt?: Date | null;
   giftInfo?: GiftInfo | null;
   importRef?: string | null;
+  /** Gewählte Startausgabe „JJJJ-MM“ */
+  startEdition?: string | null;
+  /** Verlauf: Zusatzangaben zum Ereignis created/imported */
+  details?: Record<string, unknown>;
   lines: { variantGid: string; title: string; sku?: string; quantity: number; basePrice: number }[];
   actor: "merchant" | "customer" | "system" | "import";
 }
@@ -83,6 +87,7 @@ export async function createContract(
     cancelledAt: input.cancelledAt ?? null,
     giftInfo: input.giftInfo ?? null,
     importRef: input.importRef ?? null,
+    startEdition: input.startEdition ?? null,
   });
   if (input.lines.length > 0) {
     await tx.insert(contractLines).values(
@@ -103,7 +108,7 @@ export async function createContract(
     contractId: id,
     type: input.actor === "import" ? "imported" : "created",
     actor: input.actor,
-    details: input.importRef ? { importRef: input.importRef } : {},
+    details: { ...(input.importRef ? { importRef: input.importRef } : {}), ...input.details },
   });
   return { id, number };
 }

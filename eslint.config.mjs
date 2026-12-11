@@ -24,4 +24,9 @@ export default tseslint.config(
       "@typescript-eslint/consistent-type-imports": "error",
     },
   },
+  {
+    // Theme-App-Extension: läuft im Browser des Shops, ohne Build
+    files: ["apps/shopify-abo/extensions/**/*.js"],
+    languageOptions: { globals: { ...globals.browser }, sourceType: "script" },
+  },
 );

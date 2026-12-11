@@ -5,36 +5,13 @@ import { db } from "@/lib/db";
 import { BRANDNOOZ_PLANS } from "@/lib/plans/brandnooz-plans";
 import { enqueuePlanSync } from "@/lib/plans/jobs";
 import { parsePlanForm, parsePlanProducts } from "@/lib/plans/plan-form";
-import { authenticateAdmin, type AdminContext } from "@/lib/shopify/auth";
-import { SessionTokenError } from "@/lib/shopify/session-token";
-
-export type ActionResult =
-  | { ok: true; id?: string; message: string }
-  | { ok: false; message: string; fieldErrors?: Record<string, string> };
-
-/**
- * Server-Aktionen haben kein id_token in der URL: Der Editor holt vor dem Absenden ein frisches
- * Session-Token bei App Bridge und schickt es als Feld „idToken“ mit.
- */
-async function auth(formData: FormData): Promise<AdminContext | ActionResult> {
-  const token = formData.get("idToken");
-  try {
-    return await authenticateAdmin(typeof token === "string" ? token : "");
-  } catch (error) {
-    if (error instanceof SessionTokenError)
-      return { ok: false, message: "Sitzung abgelaufen. Bitte die Seite neu laden." };
-    throw error;
-  }
-}
+import { authAction, field, type ActionResult } from "@/lib/action-auth";
 
 /** Plan anlegen oder ändern, Produkte zuordnen und die Übertragung nach Shopify einreihen. */
 export async function savePlan(formData: FormData): Promise<ActionResult> {
-  const ctx = await auth(formData);
+  const ctx = await authAction(formData);
   if ("ok" in ctx) return ctx;
-  const get = (name: string) => {
-    const v = formData.get(name);
-    return typeof v === "string" ? v : "";
-  };
+  const get = field(formData);
 
   const parsed = parsePlanForm(get, { active: get("active") !== "", isGift: get("isGift") !== "" });
   const products = parsePlanProducts(get("products"));
@@ -62,7 +39,7 @@ export async function savePlan(formData: FormData): Promise<ActionResult> {
 
 /** Brandnooz-Pläne als Vorlage anlegen – nur, solange der Shop noch keine Pläne hat. */
 export async function createBrandnoozPlans(formData: FormData): Promise<ActionResult> {
-  const ctx = await auth(formData);
+  const ctx = await authAction(formData);
   if ("ok" in ctx) return ctx;
   const created = await withShop(db(), ctx.shopId, async (tx) => {
     if ((await listPlans(tx)).length > 0) return 0;

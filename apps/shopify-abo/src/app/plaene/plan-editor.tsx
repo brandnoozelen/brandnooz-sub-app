@@ -4,7 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import type { PickedResource } from "@/polaris";
 import type { PlanProductTarget } from "@/lib/plans/plan-form";
 import { savePlan } from "./actions";
-import { submitWithToken } from "./submit";
+import { submitWithToken } from "../submit";
 
 const DISCOUNT_OPTIONS = [
   ["none", "Kein Rabatt"],

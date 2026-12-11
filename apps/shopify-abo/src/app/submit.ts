@@ -1,4 +1,4 @@
-import type { ActionResult } from "./actions";
+import type { ActionResult } from "@/lib/action-auth";
 
 /**
  * Server-Aktion mit frischem Session-Token aufrufen und das Ergebnis als Toast zeigen.

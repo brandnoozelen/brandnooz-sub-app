@@ -115,6 +115,33 @@ export const shopSettings = pgTable(
   ],
 );
 
+/**
+ * Ausgabe = Box eines Monats (Brandnooz: Classic Box). Im Produkt-Block wählbar, solange der Tag im
+ * Verkaufsfenster liegt; die Wahl bestimmt den ersten Abbuchungstermin (abo-core `firstRenewal`).
+ */
+export const editions = pgTable(
+  "editions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: shopId(),
+    /** „JJJJ-MM“ */
+    month: text().notNull(),
+    title: text().notNull(),
+    saleFrom: date().notNull(),
+    saleUntil: date().notNull(),
+    deliveryNote: text().notNull().default(""),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex().on(t.shopId, t.month),
+    check(
+      "editions_values",
+      sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' and ${t.saleFrom} <= ${t.saleUntil}`,
+    ),
+  ],
+);
+
 /** Abo-Plan der App → Selling Plan in Shopify (eine Gruppe je Plan). */
 export const plans = pgTable(
   "plans",
@@ -234,6 +261,8 @@ export const contracts = pgTable(
     /** Prepaid: Lieferungen bis einschließlich dieser sind bezahlt; null ohne Prepaid */
     prepaidThrough: integer(),
     giftInfo: jsonb().$type<GiftInfo>(),
+    /** Gewählte Startausgabe „JJJJ-MM“ (Produkt-Block); null = ohne Ausgaben-Wahl */
+    startEdition: text(),
     /** Umzug: Herkunft „rails:100234“ – derselbe Import legt das Abo nicht zweimal an */
     importRef: text(),
     createdAt: createdAt(),

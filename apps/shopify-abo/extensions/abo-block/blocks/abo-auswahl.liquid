@@ -1,0 +1,108 @@
+{% comment %}
+  Abo-Auswahl für die Produktseite (brandnooz Abo, Sprint A3).
+  Einmalkauf oder Abo-Plan, bei Plänen mit festen Terminen die Startausgabe, bei Geschenk-Plänen
+  Empfänger und Grußtext. Schreibt `selling_plan` und Zeilen-Eigenschaften in das Produktformular.
+  Daten der App: app.metafields.abo.config (Ausgaben, Merkmale je Plan).
+  Schlüssel der Eigenschaften wie in src/lib/contracts/properties.ts.
+{% endcomment %}
+{%- assign config = app.metafields.abo.config.value -%}
+{%- if product.selling_plan_groups.size > 0 -%}
+  {%- assign selected_variant = product.selected_or_first_available_variant -%}
+  <div
+    class="bnz-abo"
+    data-bnz-abo
+    data-requires-plan="{{ product.requires_selling_plan }}"
+    data-default="{{ block.settings.default_selection }}"
+    data-currency="{{ cart.currency.iso_code }}"
+    data-locale="{{ request.locale.iso_code }}"
+    {{ block.shopify_attributes }}
+  >
+    <script type="application/json" data-bnz-abo-config>{{ config | json }}</script>
+    <script type="application/json" data-bnz-abo-prices>
+      {
+        {%- for variant in product.variants -%}
+          "{{ variant.id }}": {
+            "price": {{ variant.price }},
+            "plans": {
+              {%- for allocation in variant.selling_plan_allocations -%}
+                "{{ allocation.selling_plan.id }}": {{ allocation.price }}{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            }
+          }{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      }
+    </script>
+
+    {%- if block.settings.heading != blank -%}
+      <p class="bnz-abo__heading">{{ block.settings.heading }}</p>
+    {%- endif -%}
+
+    <fieldset class="bnz-abo__options">
+      <legend class="bnz-abo__legend">{{ 'abo.subscription' | t }}</legend>
+      {%- unless product.requires_selling_plan -%}
+        <label class="bnz-abo__option">
+          <input type="radio" name="bnz-abo-{{ block.id }}" value="">
+          <span class="bnz-abo__name">{{ block.settings.one_time_label | default: 'Einmalkauf' }}</span>
+          <span class="bnz-abo__price" data-price-for=""></span>
+        </label>
+      {%- endunless -%}
+      {%- for group in product.selling_plan_groups -%}
+        {%- for selling_plan in group.selling_plans -%}
+          {%- assign key = selling_plan.id | append: '' -%}
+          {%- if config == blank or config.plans[key] -%}
+            <label class="bnz-abo__option">
+              <input type="radio" name="bnz-abo-{{ block.id }}" value="{{ selling_plan.id }}">
+              <span class="bnz-abo__name">{{ group.name }}</span>
+              <span class="bnz-abo__price" data-price-for="{{ selling_plan.id }}"></span>
+              {%- if block.settings.show_description and selling_plan.description != blank -%}
+                <span class="bnz-abo__description">{{ selling_plan.description }}</span>
+              {%- endif -%}
+            </label>
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+    </fieldset>
+
+    <div class="bnz-abo__editions" data-editions hidden>
+      <label class="bnz-abo__label" for="bnz-abo-edition-{{ block.id }}">{{ 'abo.edition' | t }}</label>
+      <select class="bnz-abo__select" id="bnz-abo-edition-{{ block.id }}" data-edition-select></select>
+      <p class="bnz-abo__hint" data-edition-note></p>
+    </div>
+
+    <div class="bnz-abo__gift" data-gift hidden>
+      <p class="bnz-abo__label">{{ 'abo.gift_heading' | t }}</p>
+      <label class="bnz-abo__label" for="bnz-abo-gift-email-{{ block.id }}">{{ 'abo.gift_email' | t }}</label>
+      <input class="bnz-abo__input" type="email" id="bnz-abo-gift-email-{{ block.id }}" data-gift-email autocomplete="off">
+      <p class="bnz-abo__hint">{{ 'abo.gift_email_hint' | t }}</p>
+      <label class="bnz-abo__label" for="bnz-abo-gift-from-{{ block.id }}">{{ 'abo.gift_from' | t }}</label>
+      <input class="bnz-abo__input" type="text" id="bnz-abo-gift-from-{{ block.id }}" data-gift-from maxlength="80">
+      <label class="bnz-abo__label" for="bnz-abo-gift-message-{{ block.id }}">{{ 'abo.gift_message' | t }}</label>
+      <textarea class="bnz-abo__input" id="bnz-abo-gift-message-{{ block.id }}" data-gift-message maxlength="500" rows="3"></textarea>
+    </div>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Abo-Auswahl",
+  "target": "section",
+  "enabled_on": { "templates": ["product"] },
+  "javascript": "abo-auswahl.js",
+  "stylesheet": "abo-auswahl.css",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Überschrift", "default": "Wie möchtest du bestellen?" },
+    { "type": "text", "id": "one_time_label", "label": "Text für Einmalkauf", "default": "Einmalkauf" },
+    {
+      "type": "select",
+      "id": "default_selection",
+      "label": "Vorauswahl",
+      "default": "subscription",
+      "options": [
+        { "value": "subscription", "label": "Erster Abo-Plan" },
+        { "value": "one_time", "label": "Einmalkauf" }
+      ]
+    },
+    { "type": "checkbox", "id": "show_description", "label": "Planbeschreibung zeigen", "default": true }
+  ]
+}
+{% endschema %}

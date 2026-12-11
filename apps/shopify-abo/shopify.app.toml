@@ -30,10 +30,14 @@ api_version = "2026-10"
   compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
   uri = "/api/webhooks"
 
-  # Ab A4, sobald die Abo-APIs freigegeben sind:
+  # A3: Abschluss im Checkout → Vertrag in der App, erster Termin (braucht die Freigabe der Abo-APIs)
+  [[webhooks.subscriptions]]
+  topics = ["subscription_contracts/create"]
+  uri = "/api/webhooks"
+
+  # Ab A4:
   # [[webhooks.subscriptions]]
   # topics = [
-  #   "subscription_contracts/create",
   #   "subscription_contracts/update",
   #   "subscription_billing_attempts/success",
   #   "subscription_billing_attempts/failure",

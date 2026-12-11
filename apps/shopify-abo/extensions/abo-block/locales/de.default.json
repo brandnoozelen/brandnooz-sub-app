@@ -1,0 +1,13 @@
+{
+  "abo": {
+    "subscription": "Abo",
+    "edition": "Ausgabe",
+    "gift_heading": "Geschenk",
+    "gift_email": "E-Mail der beschenkten Person (optional)",
+    "gift_email_hint": "Wir schicken eine Geschenkmail ohne Preise.",
+    "gift_from": "Von",
+    "gift_message": "Grußtext (liegt der Sendung bei)",
+    "per_delivery": "je Lieferung",
+    "save": "Du sparst"
+  }
+}
