@@ -1,0 +1,64 @@
+# Gemeinsamer Claude-Kontext (Abo-App)
+
+Stand: 11.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
+
+Dieses Dokument ersetzt das lokale Auto-Gedächtnis von Claude Code, das nicht zwischen Rechnern
+geteilt wird. Verbindlich bleiben `CLAUDE.md` (harte Regeln) und `docs/ENTSCHEIDUNGEN.md`.
+
+Zwei Rechner arbeiten parallel: **Rechner A** am Theme (`brandnoozelen/devbrandnooz`),
+**Rechner B** an dieser Abo-App. Regeln dafür:
+`docs/team/ARBEITSTEILUNG.md` im Theme-Repo. Aufgaben: PPM-Tool, Space BR (Abo-App = BR-50, BR-61,
+BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
+
+## Arbeitsweise
+
+- Alle Antworten, Berichte und Dokumente **auf Deutsch**.
+- `shopify app dev` läuft nur auf einem Rechner (Rechner B), sonst überschreiben sich die App-URLs.
+- PRs und Commits mit Label/Hinweis `Rechner B`.
+
+## Stand der Sprints
+
+- **A1–A3 fertig** und auf `main` (letzter Commit 2efc323, 11.12.2026): Grundgerüst, Datenmodell
+  für Pläne und Verträge, Plan-Editor, Sync nach Shopify, Ausgaben, erster Termin mit Welpenschutz,
+  Vertragsanlage, Produkt-Block.
+- **Als Nächstes A4:** Abrechnung über Shopify (Planer für den 21., Wiederholungen bei Fehlschlag,
+  Prepaid-Ende) und die aus A3 verschobene Willkommens-Mail.
+- Später: `customers/data_request` (A6); Pläne lassen sich noch nicht löschen.
+- **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der
+  Theme-Block im brandnooz-Theme funktioniert.
+
+## Offene Punkte außerhalb des Codes
+
+- Server-IP und Domain
+- Shopify-App, Dev-Store, client_id
+- Zugriff auf die Subscription-APIs beantragen (PPM BR-34) und 9 Fragen an Shopify (BR-35)
+- GitHub-Secrets und Storage Box
+- Welpenschutz: Variante a oder b, Bundesland
+- Mails über SMTP oder Klaviyo (betrifft Willkommen, Erinnerung, Mahnung)
+- Modus der Kundenkonten
+- Zugänge zu Adyen, GoCardless, PayPal
+
+## Entscheidungen
+
+- **Eigenes Repo** (04.12.2026) statt `apps/shopify-abo` im wawisys-Monorepo. wawisys ist nur
+  Kopiervorlage (lokal im nicht versionierten Ordner `referenz/wawisys-komplett`), wird nie geändert.
+  Herkunft kopierter Dateien steht im Kopfkommentar; Zuordnung in `docs/QUELLEN-WAWISYS.md`.
+- **„Altplattform" = das eigene Rails-System von Brandnooz** (brandnooz.de), kein externer Betreiber.
+  Export-Wünsche gehen als Ticket an das Rails-Team: `docs/umzug/TICKET-Export-Altplattform.md`.
+  Die Regel „beim Umzug wird nichts widerrufen" gilt trotzdem.
+- Relaunch-Szenario C (beschlossen 11.12.2026): Go-Live Shop 30.01.2027 ohne Abos; Abo-Stichtag
+  21.03.2027, Prüfpunkt 15.01., Ausweichtermin 21.04.
+
+## Server
+
+- Hetzner `shopify-abo-prod`, Ubuntu 26.04, Nürnberg/Falkenstein. Start auf CPX22, vor dem
+  Kundenumzug (A9) auf CPX32 hochstufen.
+- SSH-Schlüssel `~/.ssh/abo_hetzner` (Admin, Benutzer `admin`) und `~/.ssh/abo_deploy`
+  (GitHub Actions, Benutzer `deploy`). Übertragung auf einen anderen Rechner nur auf sicherem Weg.
+- Einrichtung: `deploy/server-setup.sh`, Ablauf in `docs/DEPLOYMENT.md`. Werte (IP, Domain) in
+  `.env.server`, nicht im Repo.
+- CI baut `ghcr.io/brandnoozelen/brandnooz-sub-app`. Auto-Deploy, sobald im GitHub-Environment
+  `production` die Variablen `DEPLOY_HOST`/`APP_DOMAIN` und die Secrets `DEPLOY_SSH_KEY`/
+  `DEPLOY_KNOWN_HOSTS` gesetzt sind.
+- Fragt jemand nach „dem Ablauf" oder den nächsten Schritten: `docs/SERVER-UND-NAECHSTE-SCHRITTE.md`
+  lesen und mit dem aktuellen Stand zeigen.

@@ -1,6 +1,7 @@
 # CLAUDE.md – brandnooz Abo-App (Shopify)
 
 Eigene Shopify-App für die Box-Abos von Brandnooz. Sie ersetzt Seal, die Convex-App und die Abrechnung der Rails-Plattform („Altplattform“, brandnooz.de).
+Stand, Entscheidungen, offene Punkte (gemeinsames Gedächtnis beider Rechner): `docs/CLAUDE-KONTEXT.md` · Arbeitsteilung Rechner A/B: `docs/team/ARBEITSTEILUNG.md` im Repo `brandnoozelen/devbrandnooz`
 Konzept: `docs/konzept/KONZEPT.md` · Server/Schritte/offene Punkte: `docs/SERVER-UND-NAECHSTE-SCHRITTE.md` · Umzug: `docs/umzug/`, `docs/altplattform/` · Herkunft des Codes: `docs/QUELLEN-WAWISYS.md`
 
 ## Stack
