@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import type { ProviderPayment } from "@bnz-abo/core";
 import type { PaymentRef } from "@bnz-abo/db";
 
 /*
@@ -68,7 +69,16 @@ export interface Provider {
    * lesend. Wirft ProviderError bei Zugangs- oder Netzwerkfehlern (Job wiederholen).
    */
   checkReference(ref: PaymentRef): Promise<ReferenceCheck>;
+  /**
+   * Täglicher Abgleich (A10): Zahlungen seit `since` (JJJJ-MM-TT) bzw. die genannten IDs, nur
+   * lesend. null = der Anbieter bietet keine Abfrage (Adyen, Entscheidung 50). Wirft ProviderError
+   * bei Zugangs- oder Netzwerkfehlern.
+   */
+  lookupPayments(input: { since: string; paymentIds: string[] }): Promise<ProviderPayment[] | null>;
 }
+
+/** So viele Zahlungen fragt der Abgleich einzeln nach (PayPal hat keine Liste) */
+export const MAX_SINGLE_LOOKUPS = 300;
 
 export type ReferenceCheck = { ok: true } | { ok: false; reason: string };
 

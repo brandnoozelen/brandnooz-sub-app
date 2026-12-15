@@ -78,9 +78,20 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   `packages/db/src/migration.db.test.ts` und `apps/shopify-abo/src/lib/migration/migration.db.test.ts`.
   Offen: Probeexport der Altplattform (Ticket), Restlieferungen Prepaid, Versandkosten im
   Bestandspreis, wieder aktivierbare Kündigungen, Pausenzähler-Regel, Adyen-Endpunkt im Sandbox-Test.
+- **A10 Abgleich, Lasttest, Stichtag** (15.12.2026, Rechner B, Branch `a10-abgleich` auf A9):
+  täglicher Abgleich (Job `reconcile` ab 6 Uhr, `reconcile_manual` per Knopf) App ↔ Shopify
+  (Verträge, Bestellungen/`payment-ok`) ↔ GoCardless/PayPal (`lookupPayments` je Modul, Adyen ohne
+  Abfrage), nur melden, Mail `reconcile_alert` an `alertEmail`; Trockenlauf (App rechnet, Vergleich
+  mit CSV der Altplattform). Regeln in `packages/abo-core/src/reconcile-rules.ts`, Datenbank
+  `packages/db/src/queries/reconcile.ts` (Migrationen 0018–0020), App `apps/shopify-abo/src/lib/reconcile/`,
+  Seite `app/abgleich`. Lasttest `packages/db/src/lasttest.db.test.ts` (nur mit `LASTTEST=1`),
+  Planer in Blöcken zu 1.000, `WORKER_CONCURRENCY`. Doku `docs/betrieb/LASTTEST.md`,
+  `docs/betrieb/RUNBOOK-STICHTAG.md`. Entscheidungen 49–52. Offen: Messung Shopify-Limits und
+  Webhook-Spitze am Entwicklungsshop, Betreuung erster echter 21.
 - **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist (der Anmeldelink braucht ihn,
   Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`; Cool-Codes;
-  Mail „Abo umgezogen“); A10 Abgleich, Lasttest, Go-live.
+  Mail „Abo umgezogen“; interne Mails `cancellation_notification`, `customer_data_request`,
+  `reconcile_alert` ohne Vorlage); Entwicklungsshop + `shopify app dev` (BSAS-19), dann Echttest.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der

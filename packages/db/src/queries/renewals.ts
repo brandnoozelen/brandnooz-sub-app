@@ -158,7 +158,15 @@ export interface PlannerResult {
   orders: number;
   /** Zyklen übersprungen, weil die App für den Termin nicht (mehr) abbucht (Regel 2) */
   blocked: number;
+  /** Abo-App (A10): Schritt 1 hat PLANNER_BATCH Abos bearbeitet, es warten weitere – gleich wieder laufen */
+  more: boolean;
 }
+
+/**
+ * So viele Abos legt ein Planer-Lauf in Schritt 1 höchstens an (Lasttest A10: 8.000 Abos am 14.
+ * hielten sonst 27 s lang ihre Sperren).
+ */
+export const PLANNER_BATCH = 1000;
 
 /**
  * Ein Lauf des Planers für den Shop im Kontext (Konzept §6). Sperrt Abos und Zyklen mit
@@ -188,6 +196,7 @@ export async function planRenewals(
     stale: [],
     orders: 0,
     blocked: 0,
+    more: false,
   };
   const leadMs = settings.sepaLeadDays * DAY_MS;
 
@@ -217,7 +226,9 @@ export async function planRenewals(
       ),
     )
     .orderBy(asc(contracts.nextBillingAt))
+    .limit(PLANNER_BATCH)
     .for("update", { skipLocked: true });
+  result.more = upcoming.length === PLANNER_BATCH;
 
   const lines = upcoming.length
     ? await tx

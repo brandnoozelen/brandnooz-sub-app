@@ -13,6 +13,13 @@ import {
 } from "@bnz-abo/db";
 import { PLANNER_EVERY_MINUTES, PLANNER_JOB } from "@/lib/billing/jobs";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
+import {
+  RECONCILE_EVERY_MINUTES,
+  RECONCILE_HOUR,
+  RECONCILE_JOB,
+  berlinHour,
+} from "@/lib/reconcile/jobs";
 import { HANDLERS } from "./handlers";
 
 const IDLE_MS = 2_000;
@@ -27,6 +34,11 @@ async function schedule(): Promise<void> {
   try {
     const n = await enqueueShopJobs(db(), PLANNER_JOB, PLANNER_EVERY_MINUTES);
     if (n > 0) console.log(`[worker] Planer für ${n} Shop(s) eingereiht`);
+    // Abgleich einmal am Morgen (A10); vor RECONCILE_HOUR nicht, danach höchstens alle 20 h
+    if (berlinHour(new Date()) >= RECONCILE_HOUR) {
+      const r = await enqueueShopJobs(db(), RECONCILE_JOB, RECONCILE_EVERY_MINUTES);
+      if (r > 0) console.log(`[worker] Abgleich für ${r} Shop(s) eingereiht`);
+    }
   } catch (error) {
     console.error("[worker] Planer einreihen:", error instanceof Error ? error.message : error);
   }
@@ -50,6 +62,7 @@ async function handle(job: ClaimedJob): Promise<void> {
 }
 
 async function loop(): Promise<never> {
+  // Abo-App (A10): mehrere Schleifen holen über SKIP LOCKED je einen anderen Job
   for (;;) {
     await schedule();
     let job: ClaimedJob | null = null;
@@ -68,10 +81,11 @@ async function loop(): Promise<never> {
 
 const state = globalThis as unknown as { aboWorker?: boolean };
 
-/** Einmal pro Prozess starten (auch bei Hot-Reload im Dev-Server). */
+/** Einmal pro Prozess starten (auch bei Hot-Reload im Dev-Server), WORKER_CONCURRENCY Schleifen. */
 export function startWorker(): void {
   if (state.aboWorker) return;
   state.aboWorker = true;
-  console.log("[worker] gestartet");
-  void loop();
+  const n = env().WORKER_CONCURRENCY;
+  console.log(`[worker] gestartet (${n} parallel)`);
+  for (let i = 0; i < n; i++) void loop();
 }

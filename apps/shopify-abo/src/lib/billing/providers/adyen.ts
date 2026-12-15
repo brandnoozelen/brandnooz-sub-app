@@ -220,6 +220,10 @@ export function adyenProvider(
       return { refundId: String(body.pspReference) };
     },
 
+    // Checkout-API hat keine Abfrage einzelner Zahlungen: Der Abgleich prüft Adyen nur über
+    // hängende Abbuchungen und die Bestellungen in Shopify (Entscheidung 50)
+    lookupPayments: () => Promise.resolve(null),
+
     async checkReference(ref) {
       if (ref.provider !== "adyen") return { ok: false, reason: "Referenz ist nicht Adyen" };
       // Gespeicherte Zahlungsarten des Kunden (Checkout-API, nur lesend)

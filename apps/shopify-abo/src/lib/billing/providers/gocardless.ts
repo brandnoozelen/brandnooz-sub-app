@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import type { ProviderPayment } from "@bnz-abo/core";
 import type { GoCardlessCredentials } from "./credentials";
 import {
   ProviderError,
@@ -65,6 +66,20 @@ export function interpretGoCardlessPayment(payment: Record<string, unknown>): Ch
       reason: status === "charged_back" ? "Rücklastschrift" : `Lastschrift ${status}`,
     };
   return { status: "pending", paymentId: id };
+}
+
+/** Zahlung für den Abgleich (A10) */
+export function gocardlessPayment(payment: Record<string, unknown>): ProviderPayment {
+  const status = String(payment.status ?? "");
+  const r = interpretGoCardlessPayment(payment);
+  const metadata = (payment.metadata ?? {}) as { abo_key?: unknown };
+  return {
+    paymentId: String(payment.id ?? ""),
+    key: typeof metadata.abo_key === "string" ? metadata.abo_key : null,
+    status:
+      status === "charged_back" || status === "late_failure_settled" ? "chargeback" : r.status,
+    amount: typeof payment.amount === "number" ? payment.amount : null,
+  };
 }
 
 /** Webhook-Signatur: HMAC-SHA256 des rohen Bodys mit dem Secret, hex */
@@ -157,6 +172,26 @@ export function gocardlessProvider(
   };
 
   return {
+    async lookupPayments({ since }) {
+      // Liste nach Einzugstag, 500 je Seite; Zahlungen der Altplattform haben keinen abo_key
+      const out: ProviderPayment[] = [];
+      let after: string | null = null;
+      for (let page = 0; page < 200; page++) {
+        const query = new URLSearchParams({ "charge_date[gte]": since, limit: "500" });
+        if (after) query.set("after", after);
+        const { response, body } = await call("GET", `/payments?${query.toString()}`);
+        if (!response.ok) fail(response.status, body, "Zahlungsliste");
+        for (const p of (body.payments ?? []) as Record<string, unknown>[])
+          out.push(gocardlessPayment(p));
+        after =
+          ((body.meta as { cursors?: { after?: string | null } } | undefined)?.cursors?.after ??
+            null) ||
+          null;
+        if (!after) break;
+      }
+      return out;
+    },
+
     async charge(input: ChargeInput): Promise<ChargeResult> {
       if (input.ref.provider !== "gocardless")
         throw new ProviderError("Zahlungsreferenz ist nicht GoCardless");

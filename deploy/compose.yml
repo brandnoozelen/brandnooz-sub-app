@@ -44,6 +44,8 @@ services:
     environment:
       <<: *appenv
       RUN_WORKER: "1"
+      # Parallele Jobs, z. B. Abbuchungen am 21. (Lasttest A10, docs/betrieb/LASTTEST.md)
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
     depends_on:
       app:
         condition: service_healthy

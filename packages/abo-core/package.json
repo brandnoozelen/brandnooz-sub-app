@@ -32,6 +32,10 @@
     "./migration": {
       "types": "./dist/migration-rules.d.ts",
       "default": "./dist/migration-rules.js"
+    },
+    "./reconcile": {
+      "types": "./dist/reconcile-rules.d.ts",
+      "default": "./dist/reconcile-rules.js"
     }
   },
   "files": [

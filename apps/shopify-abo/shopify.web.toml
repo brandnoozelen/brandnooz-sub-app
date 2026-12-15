@@ -1,0 +1,10 @@
+# Für `shopify app dev` (Entwicklungsshop, Rechner B): startet die Next-App hinter dem Tunnel der CLI.
+# Die CLI setzt SHOPIFY_API_KEY, SHOPIFY_API_SECRET und die Tunnel-URL; DATABASE_URL,
+# ENCRYPTION_KEYS, RUN_WORKER=1 und WORKER_CONCURRENCY kommen aus apps/shopify-abo/.env.local.
+name = "abo-app"
+roles = ["frontend", "backend"]
+webhooks_path = "/api/webhooks"
+port = 3200
+
+[commands]
+dev = "pnpm dev"

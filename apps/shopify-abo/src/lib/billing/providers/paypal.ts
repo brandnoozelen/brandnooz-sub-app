@@ -1,5 +1,7 @@
+import type { ProviderPayment } from "@bnz-abo/core";
 import type { PayPalCredentials } from "./credentials";
 import {
+  MAX_SINGLE_LOOKUPS,
   ProviderError,
   readJson,
   type ChargeInput,
@@ -53,6 +55,29 @@ export function interpretPayPalCapture(capture: Capture | undefined): ChargeResu
     default:
       return { status: "pending", paymentId: id };
   }
+}
+
+/** Capture für den Abgleich (A10) */
+export function paypalPayment(
+  capture: Capture & { custom_id?: string; amount?: { value?: string } },
+): ProviderPayment {
+  const value = Number(capture.amount?.value);
+  const status: ProviderPayment["status"] =
+    capture.status === "REVERSED"
+      ? "chargeback"
+      : capture.status === "COMPLETED" ||
+          capture.status === "REFUNDED" ||
+          capture.status === "PARTIALLY_REFUNDED"
+        ? "paid"
+        : capture.status === "DECLINED" || capture.status === "FAILED"
+          ? "failed"
+          : "pending";
+  return {
+    paymentId: capture.id ?? "",
+    key: capture.custom_id ?? null,
+    status,
+    amount: Number.isFinite(value) ? Math.round(value * 100) : null,
+  };
 }
 
 type Order = {
@@ -220,6 +245,28 @@ export function paypalProvider(
       if (!response.ok || typeof body.id !== "string")
         throw new ProviderError(`PayPal-Erstattung ${response.status}`, response.status);
       return { refundId: body.id };
+    },
+
+    async lookupPayments({ paymentIds }) {
+      // Keine Liste ohne Transaction-Search-Freigabe: die Captures der App einzeln nachfragen
+      const out: ProviderPayment[] = [];
+      for (const id of paymentIds.slice(0, MAX_SINGLE_LOOKUPS)) {
+        const response = await fetchImpl(`${base}/v2/payments/captures/${encodeURIComponent(id)}`, {
+          method: "GET",
+          headers: { authorization: `Bearer ${await accessToken()}` },
+        });
+        if (response.status === 404) continue; // fehlt → „nicht gefunden“ im Abgleich
+        const body = await readJson(response);
+        if (!response.ok)
+          throw new ProviderError(
+            `PayPal ${response.status}: Zahlung nicht lesbar`,
+            response.status,
+          );
+        out.push(
+          paypalPayment(body as Capture & { custom_id?: string; amount?: { value?: string } }),
+        );
+      }
+      return out;
     },
 
     async checkReference(ref) {

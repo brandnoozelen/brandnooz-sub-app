@@ -28,6 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a href="/bestell-tags">Bestell-Tags</a>
           <a href="/cool">Cool</a>
           <a href="/umzug">Umzug</a>
+          <a href="/abgleich">Abgleich</a>
           <a href="/plaene">Abo-Pläne</a>
           <a href="/ausgaben">Ausgaben</a>
           <a href="/zahlungsanbieter">Zahlungsanbieter</a>

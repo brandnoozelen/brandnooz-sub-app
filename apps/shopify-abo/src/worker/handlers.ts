@@ -54,6 +54,12 @@ import {
   runMigrationShopify,
   runMigrationUndo,
 } from "@/lib/migration/jobs";
+import {
+  RECONCILE_JOB,
+  RECONCILE_MANUAL_JOB,
+  reconcilePayload,
+  runReconcile,
+} from "@/lib/reconcile/jobs";
 import { COOL_VOUCHER_JOB, coolVoucherPayload, runCoolVouchers } from "@/lib/orders/cool";
 import { ORDER_TAGS_JOB, orderTagsPayload, runOrderTags } from "@/lib/orders/order-tags";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
@@ -282,6 +288,8 @@ async function handleStorefrontConfig(job: ClaimedJob, tx: Tx): Promise<HandlerR
 /** Planer der Abrechnung (stündlich je Shop, Konzept §6) */
 async function handlePlanner(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   const r = await planRenewals(tx, job.shopId);
+  // Viele Abos am selben Tag (8.000 am 14.): gleich mit dem nächsten Block weitermachen
+  if (r.more) await enqueueJob(tx, { shopId: job.shopId, type: PLANNER_JOB, payload: {} });
   return {
     result: {
       created: r.created,
@@ -291,6 +299,7 @@ async function handlePlanner(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
       stale: r.stale.length,
       orders: r.orders,
       blocked: r.blocked,
+      more: r.more,
     },
   };
 }
@@ -415,6 +424,19 @@ async function handleMigrationRefs(job: ClaimedJob, tx: Tx): Promise<HandlerResu
   };
 }
 
+/** Täglicher Abgleich (A10): App ↔ Shopify ↔ Anbieter, nur lesen und melden */
+async function handleReconcile(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = reconcilePayload.parse({
+    kind: job.type === RECONCILE_MANUAL_JOB ? "manual" : "daily",
+  });
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return {
+    result: await runReconcile(admin, tx, job.shopId, payload, (kind) =>
+      providerFor(tx, job.shopId, kind),
+    ),
+  };
+}
+
 /** Umzug (A9): Lauf zurücknehmen */
 async function handleMigrationUndo(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   const payload = migrationPayload.parse(job.payload);
@@ -426,6 +448,8 @@ export const HANDLERS: Record<string, Handler> = {
   [MIGRATION_SHOPIFY_JOB]: handleMigrationShopify,
   [MIGRATION_REFS_JOB]: handleMigrationRefs,
   [MIGRATION_UNDO_JOB]: handleMigrationUndo,
+  [RECONCILE_JOB]: handleReconcile,
+  [RECONCILE_MANUAL_JOB]: handleReconcile,
   [ORDER_TAGS_JOB]: handleOrderTags,
   [COOL_VOUCHER_JOB]: handleCoolVouchers,
   [ADMIN_BULK_JOB]: handleAdminBulk,

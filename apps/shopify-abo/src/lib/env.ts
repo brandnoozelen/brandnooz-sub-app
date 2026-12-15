@@ -11,6 +11,8 @@ const schema = z.object({
     .default("2026-10"),
   SHOPIFY_APP_URL: z.url().optional(),
   RUN_WORKER: z.enum(["0", "1"]).default("0"),
+  /** Parallele Job-Schleifen im Worker (A10: 8.000 Abbuchungen am 21.) */
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
 });
 
 export type Env = z.infer<typeof schema>;

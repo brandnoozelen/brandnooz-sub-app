@@ -434,3 +434,65 @@ describe("Referenz prüfen (Umzug A9, nur lesend)", () => {
     expect(f.calls[1]!.init.method).toBe("GET");
   });
 });
+
+describe("Abgleich: Zahlungen nachfragen (A10, nur lesend)", () => {
+  it("GoCardless: Liste ab Einzugstag, seitenweise, mit Schlüssel und Rücklastschrift", async () => {
+    const creds = { accessToken: "sandbox_token", webhookSecret: "geheim" };
+    const f = fakeFetch([
+      {
+        body: {
+          payments: [
+            { id: "PM1", status: "confirmed", amount: 1990, metadata: { abo_key: "c1:4:1" } },
+            { id: "PM2", status: "pending_submission", amount: 2490, metadata: {} },
+          ],
+          meta: { cursors: { after: "PM2" } },
+        },
+      },
+      {
+        body: {
+          payments: [
+            { id: "PM3", status: "charged_back", amount: 990, metadata: { abo_key: "c2:2:1" } },
+          ],
+          meta: { cursors: { after: null } },
+        },
+      },
+    ]);
+    const provider = gocardlessProvider(creds, true, f.impl);
+    expect(await provider.lookupPayments({ since: "2027-01-13", paymentIds: [] })).toEqual([
+      { paymentId: "PM1", key: "c1:4:1", status: "paid", amount: 1990 },
+      { paymentId: "PM2", key: null, status: "pending", amount: 2490 },
+      { paymentId: "PM3", key: "c2:2:1", status: "chargeback", amount: 990 },
+    ]);
+    expect(f.calls.every((c) => c.init.method === "GET")).toBe(true);
+    expect(decodeURIComponent(f.calls[0]!.url)).toContain(
+      "/payments?charge_date[gte]=2027-01-13&limit=500",
+    );
+    expect(f.calls[1]!.url).toContain("after=PM2");
+  });
+
+  it("PayPal: Captures einzeln, unbekannte übersprungen", async () => {
+    const creds = { clientId: "cid", clientSecret: "sec", webhookId: "WH1" };
+    const f = fakeFetch([
+      { body: { access_token: "T", expires_in: 3600 } },
+      {
+        body: { id: "CAP1", status: "COMPLETED", custom_id: "c1:4:1", amount: { value: "19.90" } },
+      },
+      { status: 404, body: {} },
+      { body: { id: "CAP3", status: "REVERSED", amount: { value: "9.90" } } },
+    ]);
+    const provider = paypalProvider(creds, true, f.impl);
+    expect(
+      await provider.lookupPayments({ since: "2027-01-13", paymentIds: ["CAP1", "CAP2", "CAP3"] }),
+    ).toEqual([
+      { paymentId: "CAP1", key: "c1:4:1", status: "paid", amount: 1990 },
+      { paymentId: "CAP3", key: null, status: "chargeback", amount: 990 },
+    ]);
+    expect(f.calls.slice(1).every((c) => c.init.method === "GET")).toBe(true);
+    expect(f.calls[1]!.url).toContain("/v2/payments/captures/CAP1");
+  });
+
+  it("Adyen: keine Abfrage möglich", async () => {
+    const provider = adyenProvider(adyenCreds, true, fakeFetch([]).impl);
+    expect(await provider.lookupPayments({ since: "2027-01-13", paymentIds: ["X"] })).toBeNull();
+  });
+});

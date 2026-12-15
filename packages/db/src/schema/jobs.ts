@@ -2,6 +2,7 @@
  * Quelle: wawisys packages/db/src/schema/jobs.ts (Stand 03.12.2026).
  * Abo-App: shop_id statt tenant_id, ohne created_by (keine eigenen Benutzer), ohne webhook_endpoints.
  */
+import { sql } from "drizzle-orm";
 import { index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { createdAt, shopId } from "./columns.js";
 
@@ -30,5 +31,13 @@ export const jobs = pgTable(
     createdAt: createdAt(),
     finishedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.status, t.runAfter), index().on(t.shopId, t.createdAt)],
+  (t) => [
+    index().on(t.status, t.runAfter),
+    index().on(t.shopId, t.createdAt),
+    // Abo-App (A10, Lasttest): Planer sucht offene Jobs je Abo und Zyklus („läuft schon?“) –
+    // ohne Index wächst das bei 8.000 wartenden Abbuchungen quadratisch
+    index("jobs_open_by_contract")
+      .on(t.type, sql`(${t.payload}->>'contractId')`)
+      .where(sql`${t.status} in ('queued', 'running')`),
+  ],
 );

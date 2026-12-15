@@ -1,0 +1,1 @@
+CREATE INDEX "jobs_open_by_contract" ON "jobs" USING btree ("type",("payload"->>'contractId')) WHERE "jobs"."status" in ('queued', 'running');

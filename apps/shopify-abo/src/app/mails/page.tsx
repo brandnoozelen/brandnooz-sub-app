@@ -38,6 +38,7 @@ const USED: MailTemplateKey[] = [
 const INTERNAL: Record<string, string> = {
   cancellation_notification: "Kündigung (Hinweis an Brandnooz)",
   customer_data_request: "DSGVO-Auskunft (an Brandnooz)",
+  reconcile_alert: "Abgleich: Abweichungen (an Brandnooz)",
 };
 
 const templateLabel = (key: string) =>
