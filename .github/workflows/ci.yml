@@ -98,11 +98,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Auf den Server, sobald er eingerichtet ist: Variable DEPLOY_HOST und Secrets DEPLOY_SSH_KEY,
-  # DEPLOY_KNOWN_HOSTS in GitHub setzen (docs/DEPLOYMENT.md). Ohne DEPLOY_HOST wird übersprungen.
+  # Auf den Server (abo.brandnooz.de): Variablen DEPLOY_HOST, APP_DOMAIN und Secrets DEPLOY_SSH_KEY,
+  # DEPLOY_KNOWN_HOSTS in der Umgebung `production` (docs/DEPLOYMENT.md). Abo-App: keine Bedingung auf
+  # vars.DEPLOY_HOST mehr – Variablen der Umgebung sind im `if` des Jobs noch leer, der Job lief nie.
   deploy:
     needs: docker
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     permissions:
