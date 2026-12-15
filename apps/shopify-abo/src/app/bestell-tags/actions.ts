@@ -9,7 +9,7 @@ import { parseOrderTagSettings } from "@/lib/orders/settings-form";
 export async function saveOrderTagsAction(formData: FormData): Promise<ActionResult> {
   const ctx = await authAction(formData);
   if ("ok" in ctx) return ctx;
-  const parsed = parseOrderTagSettings(field(formData));
+  const parsed = parseOrderTagSettings(field(formData), (name) => formData.get(name) !== null);
   if (!parsed.ok)
     return {
       ok: false,

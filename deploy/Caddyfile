@@ -1,8 +1,6 @@
 # TLS automatisch über Let's Encrypt. Der A-/AAAA-Record von APP_DOMAIN muss vorher auf den
 # Server zeigen, sonst gibt es kein Zertifikat.
-{
-	email {$ACME_EMAIL}
-}
+# Ohne Kontaktadresse: Let's Encrypt braucht keine; Ablaufwarnungen entfallen, Caddy erneuert selbst.
 
 {$APP_DOMAIN} {
 	encode zstd gzip

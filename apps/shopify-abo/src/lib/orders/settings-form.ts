@@ -12,8 +12,12 @@ import { parseAmount } from "../admin/filters";
 type Parsed<T> = { ok: true; data: T } | { ok: false; fieldErrors: Record<string, string> };
 type Get = (name: string) => string;
 
-export function parseOrderTagSettings(get: Get): Parsed<OrderTagSettings> {
+export function parseOrderTagSettings(
+  get: Get,
+  on: (name: string) => boolean = (name) => get(name) !== "",
+): Parsed<OrderTagSettings> {
   const data: OrderTagSettings = {
+    enabled: on("enabled"),
     newCustomer: get("newCustomer").trim(),
     prime: get("prime").trim(),
     alcohol: get("alcohol").trim(),

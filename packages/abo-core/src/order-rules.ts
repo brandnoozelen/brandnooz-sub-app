@@ -14,6 +14,11 @@ export interface CustomerFlagSource {
 
 /** Tag-Namen je Merkmal; leer = Tag aus */
 export interface OrderTagSettings {
+  /**
+   * Abo-App (Go-live auf brandnooz-de): Bestell-Tags überhaupt setzen. Vorgabe aus, damit die App
+   * nach der Installation laufende Bestellungen (easyDHL) nicht verändert, bevor die Regeln stehen.
+   */
+  enabled: boolean;
   newCustomer: string;
   prime: string;
   alcohol: string;
@@ -24,6 +29,7 @@ export interface OrderTagSettings {
 }
 
 export const DEFAULT_ORDER_TAGS: OrderTagSettings = {
+  enabled: false,
   newCustomer: "Neukunde",
   prime: "Prime",
   alcohol: "Alkohol",

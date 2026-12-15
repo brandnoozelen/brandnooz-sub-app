@@ -26,6 +26,12 @@ export function OrderTagsForm({ view }: { view: OrderTagSettings }) {
   return (
     <form onSubmit={onSubmit}>
       <s-stack gap="base">
+        <s-checkbox
+          name="enabled"
+          label="Bestell-Tags setzen"
+          details="Aus: Die App ändert keine Tags an Bestellungen (payment-ok für Abo-Bestellungen mit Zahlung beim Anbieter setzt sie trotzdem)."
+          checked={view.enabled || undefined}
+        />
         {TAGS.map(([name, label, details]) => (
           <s-text-field
             key={name}

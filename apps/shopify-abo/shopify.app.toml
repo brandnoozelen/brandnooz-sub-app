@@ -1,9 +1,9 @@
 # Shopify-App-Konfiguration, wird mit `shopify app deploy` übertragen.
-# client_id kommt aus dem Dev Dashboard (`shopify app config link`), APP_DOMAIN steht in Sprint A1 fest.
+# client_id kommt aus dem Dev Dashboard (`shopify app config link`), Domain: abo.brandnooz.de (Server 78.18.7.144).
 
 client_id = "710c09fc4e08810f97404096908dcca2"
 name = "brandnooz Abo"
-application_url = "https://APP_DOMAIN/"
+application_url = "https://abo.brandnooz.de/"
 embedded = true
 
 [build]
@@ -17,7 +17,7 @@ scopes = "read_products,write_products,write_purchase_options,read_customers,wri
 use_legacy_install_flow = false
 
 [auth]
-redirect_urls = ["https://APP_DOMAIN/api/auth"]
+redirect_urls = ["https://abo.brandnooz.de/api/auth"]
 
 [webhooks]
 api_version = "2026-10"
@@ -51,7 +51,7 @@ api_version = "2026-10"
   uri = "/api/webhooks"
 
 [app_proxy]
-url = "https://APP_DOMAIN/proxy"
+url = "https://abo.brandnooz.de/proxy"
 subpath = "abo"
 prefix = "apps"
 

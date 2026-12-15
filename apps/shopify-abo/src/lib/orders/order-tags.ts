@@ -160,19 +160,22 @@ export async function runOrderTags(
     metafields[settings.tags.primeSource.metafield] = order.customer?.prime?.value ?? null;
   if (settings.tags.alcoholSource.metafield)
     metafields[settings.tags.alcoholSource.metafield] = order.customer?.alcohol?.value ?? null;
-  const add = orderTags(
-    {
-      cancelled,
-      paid,
-      customerOrders: order.customer ? Number(order.customer.numberOfOrders) : null,
-      customerTags: order.customer?.tags ?? [],
-      metafields,
-      subscriber: sellingPlanGids.length > 0 || ctx.contract !== null || ctx.customerSubscribed,
-      gift: ctx.giftPlan || (ctx.contract?.gift ?? false),
-      existingTags: order.tags,
-    },
-    settings.tags,
-  );
+  // Ausgeschaltet (Vorgabe): keine Tags; Cool-Gutscheine laufen unabhängig davon
+  const add = !settings.tags.enabled
+    ? []
+    : orderTags(
+        {
+          cancelled,
+          paid,
+          customerOrders: order.customer ? Number(order.customer.numberOfOrders) : null,
+          customerTags: order.customer?.tags ?? [],
+          metafields,
+          subscriber: sellingPlanGids.length > 0 || ctx.contract !== null || ctx.customerSubscribed,
+          gift: ctx.giftPlan || (ctx.contract?.gift ?? false),
+          existingTags: order.tags,
+        },
+        settings.tags,
+      );
   if (add.length > 0) {
     const r = await admin.graphql<{ tagsAdd: { userErrors: { message: string }[] } }>(TAGS_ADD, {
       id: order.id,

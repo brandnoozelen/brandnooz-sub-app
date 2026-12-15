@@ -1,5 +1,7 @@
 # Deployment (Hetzner)
 
+Eingerichtet am 15.12.2026: `shopify-abo-prod` (CPX32, Nürnberg), IPv4 `78.18.7.144`, Domain `abo.brandnooz.de`. Zugang: `ssh abo` (Benutzer `admin`, Schlüssel `~/.ssh/abo_hetzner` auf Rechner B); GitHub Actions als `deploy` (`~/.ssh/abo_deploy`).
+
 Stack: `caddy` (TLS) · `app` · `worker` · `db` (Postgres 18) · `backup`, beschrieben in `deploy/compose.yml`. Das Image baut GitHub Actions bei jedem Push auf `main` (`ghcr.io/brandnoozelen/brandnooz-sub-app`). Der Job `deploy` spielt es automatisch ein, sobald der Server eingetragen ist.
 
 ## 1. Server anlegen
@@ -33,14 +35,10 @@ A-Record (und AAAA) von `APP_DOMAIN` auf den Server setzen, **bevor** der Stack 
 ```
 rsync -az deploy/ abo:/opt/shopify-abo/            # als admin; Besitzer danach deploy
 ssh abo "sudo chown -R deploy:deploy /opt/shopify-abo && cd /opt/shopify-abo && sudo -u deploy sh ensure-secrets.sh"
-ssh abo "sudo -u deploy nano /opt/shopify-abo/.env" # APP_DOMAIN, ACME_EMAIL, SHOPIFY_API_KEY/SECRET eintragen
+ssh abo "sudo -u deploy nano /opt/shopify-abo/.env" # APP_DOMAIN, SHOPIFY_API_KEY/SECRET eintragen
 ```
 
-Lesezugriff auf das private Image: Personal Access Token (classic) mit `read:packages`, einmalig:
-
-```
-ssh abo "sudo -u deploy docker login ghcr.io -u <github-user>"
-```
+Lesezugriff auf das private Image: Der Deploy-Job meldet den Server bei jedem Lauf mit dem Token des Laufs bei ghcr.io an (`packages: read`). Ein eigener Personal Access Token ist nicht nötig.
 
 Start: `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d"`. Prüfen: `https://<APP_DOMAIN>/api/health` → `{"ok":true}`.
 

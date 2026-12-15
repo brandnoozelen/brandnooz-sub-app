@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_COOL } from "@bnz-abo/core";
+import { DEFAULT_COOL, DEFAULT_ORDER_TAGS } from "@bnz-abo/core";
 import {
+  saveOrderTagSettings,
   createDb,
   eq,
   jobs,
@@ -115,6 +116,20 @@ afterAll(async () => {
 });
 
 describe("Bestell-Tags", () => {
+  it("aus (Vorgabe nach der Installation): keine Tags, Cool-Gutscheine trotzdem", async () => {
+    const o = order();
+    const { admin, calls } = fakeAdmin(o);
+    const result = await withShop(app, shop, (tx) =>
+      runOrderTags(admin, tx, shop, { orderGid: o.id }, makeCode),
+    );
+    expect(calls.some((c) => c.query.includes("AboOrderTagsAdd"))).toBe(false);
+    expect(result).toMatchObject({ added: [], vouchers: 2 });
+    // Für die folgenden Fälle einschalten
+    await withShop(app, shop, (tx) =>
+      saveOrderTagSettings(tx, shop, { ...DEFAULT_ORDER_TAGS, enabled: true }),
+    );
+  });
+
   it("setzt Neukunde, Prime und payment-ok und merkt Cool-Gutscheine vor", async () => {
     const o = order();
     const { admin, calls } = fakeAdmin(o);
