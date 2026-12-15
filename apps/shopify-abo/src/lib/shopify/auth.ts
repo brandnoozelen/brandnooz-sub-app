@@ -9,6 +9,8 @@ export interface AdminContext {
   shop: string;
   shopId: string;
   admin: AdminClient;
+  /** Shopify-Mitarbeiter aus dem Session-Token („sub“), für den Verlauf; null ohne Angabe */
+  staffId: string | null;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface AdminContext {
  */
 export async function authenticateAdmin(sessionToken: string): Promise<AdminContext> {
   const e = env();
-  const { shop } = verifySessionToken(sessionToken, {
+  const { shop, claims } = verifySessionToken(sessionToken, {
     apiKey: e.SHOPIFY_API_KEY,
     apiSecret: e.SHOPIFY_API_SECRET,
   });
@@ -47,6 +49,7 @@ export async function authenticateAdmin(sessionToken: string): Promise<AdminCont
   return {
     shop,
     shopId: record.id,
+    staffId: claims.sub ?? null,
     admin: adminClient({
       shop,
       accessToken: record.accessToken,

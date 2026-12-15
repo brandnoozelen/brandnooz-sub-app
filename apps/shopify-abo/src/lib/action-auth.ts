@@ -3,7 +3,7 @@ import { SessionTokenError } from "./shopify/session-token";
 
 /** Ergebnis einer Server-Aktion im Admin (Meldung als Toast, Feldfehler am Formular) */
 export type ActionResult =
-  | { ok: true; id?: string; message: string }
+  | { ok: true; id?: string; message: string; data?: unknown }
   | { ok: false; message: string; fieldErrors?: Record<string, string> };
 
 /**
