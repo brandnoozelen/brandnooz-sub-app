@@ -66,10 +66,11 @@ A-Record (+ AAAA) auf die Server-IP setzen – vor dem Caddy-Start, sonst kein Z
    - `application_url = https://<APP_DOMAIN>`, Redirect-URLs, `embedded = true`
    - Webhooks API-Version 2026-10: `app/uninstalled`, `subscription_contracts/create|update`, `subscription_billing_attempts/success|failure`, `orders/create`, `orders/paid`, Pflicht-DSGVO (`customers/data_request`, `customers/redact`, `shop/redact`)
    - **App Proxy**: prefix `apps`, subpath `abo` → `https://<APP_DOMAIN>/proxy`
-   - **Scopes**: `read_products, write_products, write_purchase_options, read_customers, write_customers, read_orders, write_orders, write_order_edits, write_discounts, read_own_subscription_contracts, write_own_subscription_contracts, read_customer_payment_methods, write_customer_payment_methods`
+   - **Scopes**: `read_products, write_products, write_purchase_options, read_customers, write_customers, read_orders, read_all_orders, write_orders, write_order_edits, write_discounts, read_own_subscription_contracts, write_own_subscription_contracts, read_customer_payment_methods, write_customer_payment_methods`
 5. **Geschützte Zugriffe beantragen** (Dev Dashboard → App → API access):
    - Subscription-APIs (`write_own_subscription_contracts`) – Pflicht, Bearbeitung kann dauern → **sofort beantragen**
    - `write_customer_payment_methods` (für PayPal-Agreement-Import)
+   - `read_all_orders` (Bestellungen älter als 60 Tage, z. B. Abgleich und Umzug)
    - Protected customer data: Name, E-Mail, Adresse, Telefon + Zweck angeben
 6. **Distribution**: _Custom distribution_ → Shop `brandnooz-de.myshopify.com` → Installationslink an Shop-Owner.
    ⚠️ Die Wahl ist **endgültig**. Für Stufe 2 (App Store) braucht es später eine zweite, öffentliche App (gleicher Code, andere Client ID). Für den Entwicklungsshop zuerst installieren, für brandnooz-de erst ab A2/A3.

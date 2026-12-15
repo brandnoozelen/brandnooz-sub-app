@@ -13,7 +13,7 @@ include_config_on_deploy = true
 [access_scopes]
 # Geschützte Scopes (Abo-Verträge, Zahlungsmethoden, Kundendaten) brauchen eine Freigabe im
 # Dev Dashboard (SERVER-UND-NAECHSTE-SCHRITTE.md, Abschnitt 3.5).
-scopes = "read_products,write_products,write_purchase_options,read_customers,write_customers,read_orders,write_orders,write_order_edits,write_discounts,read_own_subscription_contracts,write_own_subscription_contracts,read_customer_payment_methods,write_customer_payment_methods"
+scopes = "read_products,write_products,write_purchase_options,read_customers,write_customers,read_orders,read_all_orders,write_orders,write_order_edits,write_discounts,read_own_subscription_contracts,write_own_subscription_contracts,read_customer_payment_methods,write_customer_payment_methods"
 use_legacy_install_flow = false
 
 [auth]
