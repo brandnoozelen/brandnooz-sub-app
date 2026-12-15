@@ -4,4 +4,5 @@ api_version = "2026-10"
 [[extensions]]
 name = "Abo-Auswahl"
 handle = "abo-auswahl"
+uid = "c24483cb-1fcf-4349-3f47-0ba0f7a096b7746ea58a"
 type = "theme"

@@ -8,12 +8,14 @@ embedded = true
 
 [build]
 automatically_update_urls_on_dev = true
-include_config_on_deploy = true
 
 [access_scopes]
 # Geschützte Scopes (Abo-Verträge, Zahlungsmethoden, Kundendaten) brauchen eine Freigabe im
 # Dev Dashboard (SERVER-UND-NAECHSTE-SCHRITTE.md, Abschnitt 3.5).
-scopes = "read_products,write_products,write_purchase_options,read_customers,write_customers,read_orders,read_all_orders,write_orders,write_order_edits,write_discounts,read_own_subscription_contracts,write_own_subscription_contracts,read_customer_payment_methods,write_customer_payment_methods"
+# write_app_proxy: Pflicht für den App-Proxy (Kundenportal). write_customer_payment_methods
+# (PayPal-Vereinbarungen beim Umzug, Weg A) erst nach Freigabe durch Shopify wieder ergänzen –
+# ohne Freigabe lehnt `shopify app deploy` die Version ab (15.12.2026).
+scopes = "read_products,write_products,write_purchase_options,read_customers,write_customers,read_orders,read_all_orders,write_orders,write_order_edits,write_discounts,read_own_subscription_contracts,write_own_subscription_contracts,read_customer_payment_methods,write_app_proxy"
 use_legacy_install_flow = false
 
 [auth]
