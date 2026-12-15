@@ -81,12 +81,7 @@ export function nextBillingAfter(
  * Zeitpunkt des nächsten Versuchs nach dem Fehlversuch Nr. `failed` (1 = erster) oder null, wenn
  * keine Versuche mehr übrig sind. Frühestens eine Stunde nach `now` (späte Ablehnung).
  */
-export function retryAt(
-  retryDays: number[],
-  dueAt: Date,
-  failed: number,
-  now: Date,
-): Date | null {
+export function retryAt(retryDays: number[], dueAt: Date, failed: number, now: Date): Date | null {
   const days = retryDays[failed - 1];
   if (days === undefined) return null;
   return new Date(Math.max(dueAt.getTime() + days * DAY_MS, now.getTime() + HOUR_MS));
