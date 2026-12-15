@@ -56,9 +56,20 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   `packages/db/src/admin.db.test.ts` und `apps/shopify-abo/src/lib/admin/jobs.db.test.ts`.
   Offen: Preisänderung je Position, Intervallwechsel, Abo von Hand anlegen, Admin-Action auf Kunden-
   und Bestellseite, Erstattung bei Weg B in der Shopify-Bestellung sichtbar machen.
+- **A8 Bestell-Tags und Cool** (15.12.2026, Rechner B, Branch `a8-tags-cool` auf A7): Tags für
+  easyDHL (Neukunde, Prime, Alkohol, Abonnent, Geschenk, `payment-ok`) per Job `order_tags` nach
+  `orders/create`, `orders/paid` und jeder Abbuchung der App; Cool-Gutscheine je Box als Rabattcode
+  nur für den Käufer (Job `cool_vouchers`, Mail `cool_vouchers`). Regeln in
+  `packages/abo-core/src/order-rules.ts`, Datenbank in `packages/db/src/queries/orders.ts`
+  (Migrationen 0014/0015: `cool_packages`, `cool_vouchers`, `shop_settings.order_tags`/`cool`),
+  App in `apps/shopify-abo/src/lib/orders/`, Seiten `app/bestell-tags`, `app/cool`.
+  Entscheidungen 43–44. Abnahme in `packages/db/src/orders.db.test.ts` und
+  `apps/shopify-abo/src/lib/orders/orders.db.test.ts`. Offen für Brandnooz: Wert je Gutschein,
+  Kollektion der Cool Boxen, Quelle für Prime/Alkohol (Kunden-Tag oder Metafeld), Zuordnung der Tags
+  zu Produkten/Services in easyDHL; Restguthaben bestehender Cool-Kunden (A9).
 - **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist (der Anmeldelink braucht ihn,
-  Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`); A8
-  Bestell-Tags und Cool.
+  Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`; Cool-Codes);
+  A9 Umzug.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der

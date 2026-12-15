@@ -34,7 +34,7 @@ declare global {
       toast: { show(message: string, options?: { isError?: boolean }): void };
       /** Auswahl im Admin; null bei Abbruch */
       resourcePicker(options: {
-        type: "product" | "variant";
+        type: "product" | "variant" | "collection";
         multiple?: boolean;
         action?: "select" | "add";
         selectionIds?: { id: string; variants?: { id: string }[] }[];

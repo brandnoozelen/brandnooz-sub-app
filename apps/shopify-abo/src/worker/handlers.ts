@@ -45,6 +45,8 @@ import { syncPlan } from "@/lib/plans/sync";
 import { offlineAdmin } from "@/lib/shopify/auth";
 import { PORTAL_SYNC_JOB, portalSyncPayload, runPortalSync } from "@/lib/portal/shopify-sync";
 import { ADMIN_BULK_JOB, REFUND_JOB, bulkPayload, runBulk, runRefund } from "@/lib/admin/jobs";
+import { COOL_VOUCHER_JOB, coolVoucherPayload, runCoolVouchers } from "@/lib/orders/cool";
+import { ORDER_TAGS_JOB, orderTagsPayload, runOrderTags } from "@/lib/orders/order-tags";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
 import { z } from "zod";
 
@@ -116,6 +118,10 @@ const giftPayload = z.object({
   orderGid: z.string().startsWith("gid://shopify/Order/"),
   variantId: z.string().startsWith("gid://shopify/ProductVariant/"),
   quantity: z.number().int().min(1).max(99),
+});
+
+const orderBody = z.object({
+  admin_graphql_api_id: z.string().regex(/^gid:\/\/shopify\/Order\/\d+$/),
 });
 
 async function shopDomain(tx: Tx, shopId: string): Promise<string> {
@@ -205,6 +211,13 @@ async function handleWebhook(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
         nextBillingDate: c.nextBillingDate,
       });
       return { result: { status: c.status, change }, clearPayload: true };
+    }
+    case "orders/create":
+    case "orders/paid": {
+      // Bestell-Tags und Cool-Gutscheine (A8) als eigener Job, nur mit der Bestell-ID
+      const { admin_graphql_api_id: orderGid } = orderBody.parse(job.payload.body);
+      await enqueueJob(tx, { shopId: job.shopId, type: ORDER_TAGS_JOB, payload: { orderGid } });
+      return { result: { orderGid }, clearPayload: true };
     }
     default:
       return { result: { note: `noch kein Handler für ${topic}` }, clearPayload: true };
@@ -362,7 +375,23 @@ async function handleRefund(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   return { result: await runRefund(tx, job, (kind) => providerFor(tx, job.shopId, kind)) };
 }
 
+/** Bestell-Tags für easyDHL, danach Cool-Gutscheine vormerken (A8) */
+async function handleOrderTags(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = orderTagsPayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await runOrderTags(admin, tx, job.shopId, payload) };
+}
+
+/** Cool-Gutscheine in Shopify anlegen, Mail wenn alle Codes einer Bestellung stehen (A8) */
+async function handleCoolVouchers(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = coolVoucherPayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await runCoolVouchers(admin, tx, job.shopId, payload) };
+}
+
 export const HANDLERS: Record<string, Handler> = {
+  [ORDER_TAGS_JOB]: handleOrderTags,
+  [COOL_VOUCHER_JOB]: handleCoolVouchers,
   [ADMIN_BULK_JOB]: handleAdminBulk,
   [REFUND_JOB]: handleRefund,
   [PLANNER_JOB]: handlePlanner,

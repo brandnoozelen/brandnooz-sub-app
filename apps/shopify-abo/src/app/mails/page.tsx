@@ -30,6 +30,7 @@ const USED: MailTemplateKey[] = [
   "subscription_portal_link",
   "cancellation_confirmation",
   "cancellation_decided",
+  "cool_vouchers",
 ];
 
 /** Interne Mails an Brandnooz (ohne eigene Vorlage) */

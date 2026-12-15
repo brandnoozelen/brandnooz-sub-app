@@ -19,6 +19,7 @@ import {
   type ContractStatusAction,
   type Tx,
 } from "@bnz-abo/db";
+import { ORDER_TAGS_JOB } from "../orders/order-tags";
 import type { AdminClient } from "../shopify/admin-api";
 import { INTERVAL } from "../plans/selling-plan";
 import { PAYMENT_METHOD_NAMES } from "./providers/credentials";
@@ -237,7 +238,15 @@ export async function applyOutcome(
     if (!done) return { outcome: "success", note: "Zyklus unbekannt" };
     if (done.nextBillingAt && done.shopifyContractGid)
       await setNextBillingDate(admin, done.shopifyContractGid, done.nextBillingAt);
-    if (outcome.orderGid) await tagPaymentOk(admin, outcome.orderGid);
+    if (outcome.orderGid) {
+      await tagPaymentOk(admin, outcome.orderGid);
+      // Abo-App (A8): übrige Bestell-Tags für easyDHL, mit dem Abo (Geschenk, Abonnent)
+      await enqueueJob(tx, {
+        shopId,
+        type: ORDER_TAGS_JOB,
+        payload: { orderGid: outcome.orderGid, contractId: request.contractId },
+      });
+    }
     return {
       outcome: "success",
       result: done.status,
@@ -727,6 +736,12 @@ export async function finishProviderOrder(
       details.mismatch = { shopify: outstanding, charged: ctx.cycle.amount };
   }
   await tagPaymentOk(admin, orderGid);
+  // A8: übrige Bestell-Tags für easyDHL, mit dem Abo (Geschenk, Abonnent)
+  await enqueueJob(tx, {
+    shopId,
+    type: ORDER_TAGS_JOB,
+    payload: { orderGid, contractId: request.contractId },
+  });
   // Nächster Termin am Vertrag (nach der Bestellung, wie bei Weg A); beendete Abos haben keinen
   const { contract } = ctx;
   if (

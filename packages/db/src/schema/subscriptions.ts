@@ -37,6 +37,12 @@ import {
   type PlanTrial,
   type RetentionDiscount,
 } from "@bnz-abo/core/subscriptions";
+import {
+  DEFAULT_COOL,
+  DEFAULT_ORDER_TAGS,
+  type CoolSettings,
+  type OrderTagSettings,
+} from "@bnz-abo/core/orders";
 import { createdAt, shopId, updatedAt } from "./columns.js";
 import { shops } from "./shops.js";
 
@@ -108,6 +114,10 @@ export const shopSettings = pgTable(
     pauseNote: text().notNull().default(""),
     /** Warnungen aus dem täglichen Abgleich an diese Adresse */
     alertEmail: text(),
+    /** Bestell-Tags für easyDHL (A8): Tag-Namen und Quellen für Prime/Alkohol */
+    orderTags: jsonb().$type<OrderTagSettings>().notNull().default(DEFAULT_ORDER_TAGS),
+    /** Cool-Gutscheine (A8): Kollektion, Wert, Gültigkeit, Kombinierbarkeit */
+    cool: jsonb().$type<CoolSettings>().notNull().default(DEFAULT_COOL),
     updatedAt: updatedAt(),
   },
   (t) => [

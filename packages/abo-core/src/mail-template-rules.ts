@@ -85,6 +85,11 @@ export const MAIL_TEMPLATES = {
     label: "Kündigung entschieden",
     when: "Wenn du eine Kündigung aus dem Kündigungsbutton im Admin übernimmst oder ablehnst.",
   },
+  // Abo-App: Cool-Gutscheine nach dem Kauf eines Cool-Pakets (A8)
+  cool_vouchers: {
+    label: "Cool-Gutscheine",
+    when: "Nach dem Kauf eines Cool-Pakets – mit allen Codes, Ablaufdatum und wie man sie einlöst.",
+  },
 } as const;
 
 export type MailTemplateKey = keyof typeof MAIL_TEMPLATES;
