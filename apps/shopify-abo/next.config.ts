@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   poweredByHeader: false,
+  // Umzug (A9): Export der Altplattform mit bis zu 5.000 Abos je Datei (rund 3 MB)
+  experimental: { serverActions: { bodySizeLimit: "8mb" } },
   async headers() {
     return [
       {

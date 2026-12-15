@@ -258,6 +258,26 @@ export function gocardlessProvider(
       return { refundId: String((body.refunds as { id?: string } | undefined)?.id ?? "") };
     },
 
+    async checkReference(ref) {
+      if (ref.provider !== "gocardless")
+        return { ok: false, reason: "Referenz ist nicht GoCardless" };
+      const { response, body } = await call(
+        "GET",
+        `/mandates/${encodeURIComponent(ref.mandateId)}`,
+      );
+      if (response.status === 404) return { ok: false, reason: "SEPA-Mandat nicht gefunden" };
+      if (!response.ok) fail(response.status, body, "Mandat");
+      const mandate = (body.mandates ?? {}) as {
+        status?: string;
+        links?: { customer?: string };
+      };
+      if (mandate.status && INACTIVE_MANDATE.has(mandate.status))
+        return { ok: false, reason: `SEPA-Mandat nicht mehr gültig (${mandate.status})` };
+      if (ref.customerId && mandate.links?.customer && mandate.links.customer !== ref.customerId)
+        return { ok: false, reason: "Mandat gehört zu einem anderen GoCardless-Kunden" };
+      return { ok: true };
+    },
+
     async testConnection() {
       const { response, body } = await call("GET", "/creditors?limit=1");
       if (response.status === 401 || response.status === 403)

@@ -63,7 +63,14 @@ export interface Provider {
   }>;
   /** Zugang prüfen (Einstellungsseite) – wirft mit verständlicher Meldung */
   testConnection(): Promise<string>;
+  /**
+   * Umzug (A9): Ist die Referenz beim Anbieter nutzbar (Mandat aktiv, Token vorhanden)? Nur
+   * lesend. Wirft ProviderError bei Zugangs- oder Netzwerkfehlern (Job wiederholen).
+   */
+  checkReference(ref: PaymentRef): Promise<ReferenceCheck>;
 }
+
+export type ReferenceCheck = { ok: true } | { ok: false; reason: string };
 
 /** Fehler beim Anbieter, der kein Fehlversuch der Zahlung ist (Zugang, Netzwerk, 5xx) – Job wiederholen */
 export class ProviderError extends Error {

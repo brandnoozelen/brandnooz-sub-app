@@ -67,9 +67,20 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   `apps/shopify-abo/src/lib/orders/orders.db.test.ts`. Offen für Brandnooz: Wert je Gutschein,
   Kollektion der Cool Boxen, Quelle für Prime/Alkohol (Kunden-Tag oder Metafeld), Zuordnung der Tags
   zu Produkten/Services in easyDHL; Restguthaben bestehender Cool-Kunden (A9).
+- **A9 Umzug** (15.12.2026, Rechner B, Branch `a9-umzug` auf A8): Seite „Umzug“ mit Zuordnung
+  (Boxen → Varianten, Angebote → Pläne), Probelauf und Import des Altplattform-Exports (abos.csv,
+  bis 5.000 Abos), Jobs `migration_shopify` (Kunde, PayPal-Vereinbarung, Vertrag mit `_bnz_umzug`),
+  `migration_refs` (Referenzen beim Anbieter, `checkReference` je Modul), `migration_undo`;
+  Aktivierung je Lauf mit Stichtag und Bestätigung, Mail `subscription_migrated`, Abgleich Datei ↔
+  App. Regeln in `packages/abo-core/src/migration-rules.ts`, Datenbank in
+  `packages/db/src/queries/migration.ts` (Migrationen 0016/0017), App in
+  `apps/shopify-abo/src/lib/migration/`, Seite `app/umzug`. Entscheidungen 45–48. Abnahme in
+  `packages/db/src/migration.db.test.ts` und `apps/shopify-abo/src/lib/migration/migration.db.test.ts`.
+  Offen: Probeexport der Altplattform (Ticket), Restlieferungen Prepaid, Versandkosten im
+  Bestandspreis, wieder aktivierbare Kündigungen, Pausenzähler-Regel, Adyen-Endpunkt im Sandbox-Test.
 - **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist (der Anmeldelink braucht ihn,
-  Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`; Cool-Codes);
-  A9 Umzug.
+  Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`; Cool-Codes;
+  Mail „Abo umgezogen“); A10 Abgleich, Lasttest, Go-live.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der

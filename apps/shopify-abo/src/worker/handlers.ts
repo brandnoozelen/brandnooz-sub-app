@@ -45,6 +45,15 @@ import { syncPlan } from "@/lib/plans/sync";
 import { offlineAdmin } from "@/lib/shopify/auth";
 import { PORTAL_SYNC_JOB, portalSyncPayload, runPortalSync } from "@/lib/portal/shopify-sync";
 import { ADMIN_BULK_JOB, REFUND_JOB, bulkPayload, runBulk, runRefund } from "@/lib/admin/jobs";
+import {
+  MIGRATION_REFS_JOB,
+  MIGRATION_SHOPIFY_JOB,
+  MIGRATION_UNDO_JOB,
+  migrationPayload,
+  runMigrationRefs,
+  runMigrationShopify,
+  runMigrationUndo,
+} from "@/lib/migration/jobs";
 import { COOL_VOUCHER_JOB, coolVoucherPayload, runCoolVouchers } from "@/lib/orders/cool";
 import { ORDER_TAGS_JOB, orderTagsPayload, runOrderTags } from "@/lib/orders/order-tags";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
@@ -389,7 +398,34 @@ async function handleCoolVouchers(job: ClaimedJob, tx: Tx): Promise<HandlerResul
   return { result: await runCoolVouchers(admin, tx, job.shopId, payload) };
 }
 
+/** Umzug (A9): Abos eines Laufs in Shopify anlegen */
+async function handleMigrationShopify(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = migrationPayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await runMigrationShopify(admin, tx, job.shopId, payload, keyring()) };
+}
+
+/** Umzug (A9): Zahlungsreferenzen von Weg B beim Anbieter prüfen */
+async function handleMigrationRefs(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = migrationPayload.parse(job.payload);
+  return {
+    result: await runMigrationRefs(tx, job.shopId, payload, keyring(), (kind) =>
+      providerFor(tx, job.shopId, kind),
+    ),
+  };
+}
+
+/** Umzug (A9): Lauf zurücknehmen */
+async function handleMigrationUndo(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = migrationPayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await runMigrationUndo(admin, tx, job.shopId, payload) };
+}
+
 export const HANDLERS: Record<string, Handler> = {
+  [MIGRATION_SHOPIFY_JOB]: handleMigrationShopify,
+  [MIGRATION_REFS_JOB]: handleMigrationRefs,
+  [MIGRATION_UNDO_JOB]: handleMigrationUndo,
   [ORDER_TAGS_JOB]: handleOrderTags,
   [COOL_VOUCHER_JOB]: handleCoolVouchers,
   [ADMIN_BULK_JOB]: handleAdminBulk,

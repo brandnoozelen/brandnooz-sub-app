@@ -12,6 +12,8 @@ export const PROPERTY = {
   giftEmail: "_bnz_geschenk_email",
   giftMessage: "Grußtext",
   giftFrom: "Von",
+  /** Umzug (A9): Herkunft „rails:<id>“ an Vertrag und Position – legt die App selbst an */
+  migration: "_bnz_umzug",
 } as const;
 
 export type Attributes = { key: string; value: string | null }[];

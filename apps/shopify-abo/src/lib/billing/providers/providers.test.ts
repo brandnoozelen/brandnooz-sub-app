@@ -369,9 +369,68 @@ describe("Zugang", () => {
   it("Regel 3: kein Aufruf, der Mandate, Tokens oder Vereinbarungen widerruft", () => {
     for (const file of ["adyen.ts", "gocardless.ts", "paypal.ts"]) {
       const code = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+      // Lesen ist erlaubt (Umzug A9: GET /storedPaymentMethods?shopperReference=…), Löschen nie:
+      // Adyen DELETE /storedPaymentMethods/{id} bzw. /disable, GoCardless Mandat kündigen,
+      // PayPal Vereinbarung kündigen
       expect(code).not.toMatch(
-        /mandates\/[^`"]*\/actions\/cancel|storedPaymentMethods|disable|billing-agreements\/[^`"]*\/cancel/i,
+        /mandates\/[^`"]*\/actions\/cancel|storedPaymentMethods\/|disable|billing-agreements\/[^`"]*\/cancel|"DELETE"/i,
       );
     }
+  });
+});
+
+describe("Referenz prüfen (Umzug A9, nur lesend)", () => {
+  it("Adyen: Token beim Kunden vorhanden, sonst nicht ok", async () => {
+    const ref = {
+      provider: "adyen" as const,
+      shopperReference: "55120",
+      storedPaymentMethodId: "8415995487234100",
+    };
+    const f = fakeFetch([
+      { body: { storedPaymentMethods: [{ id: "8415995487234100" }] } },
+      { body: { storedPaymentMethods: [{ id: "anders" }] } },
+    ]);
+    const provider = adyenProvider(adyenCreds, true, f.impl);
+    expect(await provider.checkReference(ref)).toEqual({ ok: true });
+    expect(await provider.checkReference(ref)).toMatchObject({ ok: false });
+    expect(f.calls[0]!.init.method).toBe("GET");
+    expect(f.calls[0]!.url).toContain(
+      "/storedPaymentMethods?merchantAccount=BrandnoozDE&shopperReference=55120",
+    );
+  });
+
+  it("GoCardless: Mandat aktiv, gekündigt oder unbekannt", async () => {
+    const creds = { accessToken: "sandbox_token", webhookSecret: "geheim" };
+    const ref = { provider: "gocardless" as const, customerId: "CU1", mandateId: "MD1" };
+    const f = fakeFetch([
+      { body: { mandates: { status: "active", links: { customer: "CU1" } } } },
+      { body: { mandates: { status: "cancelled", links: { customer: "CU1" } } } },
+      { body: { mandates: { status: "active", links: { customer: "CU2" } } } },
+      { status: 404, body: { error: { message: "not found" } } },
+    ]);
+    const provider = gocardlessProvider(creds, true, f.impl);
+    expect(await provider.checkReference(ref)).toEqual({ ok: true });
+    expect(await provider.checkReference(ref)).toMatchObject({ ok: false, reason: /cancelled/ });
+    expect(await provider.checkReference(ref)).toMatchObject({ ok: false, reason: /anderen/ });
+    expect(await provider.checkReference(ref)).toMatchObject({
+      ok: false,
+      reason: /nicht gefunden/,
+    });
+    expect(f.calls.every((c) => c.init.method === "GET")).toBe(true);
+  });
+
+  it("PayPal direkt: Vereinbarung aktiv", async () => {
+    const creds = { clientId: "cid", clientSecret: "sec", webhookId: "WH1" };
+    const ref = { provider: "paypal_direct" as const, billingAgreementId: "B-1AB23456CD789012E" };
+    const f = fakeFetch([
+      { body: { access_token: "T", expires_in: 3600 } },
+      { body: { state: "Active" } },
+      { body: { state: "Cancelled" } },
+    ]);
+    const provider = paypalProvider(creds, true, f.impl);
+    expect(await provider.checkReference(ref)).toEqual({ ok: true });
+    expect(await provider.checkReference(ref)).toMatchObject({ ok: false });
+    expect(f.calls[1]!.url).toContain("/v1/billing-agreements/agreements/B-1AB23456CD789012E");
+    expect(f.calls[1]!.init.method).toBe("GET");
   });
 });

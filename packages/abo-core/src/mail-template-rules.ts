@@ -15,9 +15,10 @@ export const MAIL_TEMPLATES = {
     label: "Willkommen (Abo von Hand angelegt)",
     when: "Nachdem du ein Abo im Admin angelegt hast – mit Link zum Hinterlegen der Zahlungsart.",
   },
+  // Abo-App: Umzug aus der Altplattform (A9) – Zahlungsart bleibt, Mail bei der Aktivierung der Kohorte
   subscription_migrated: {
     label: "Abo umgezogen",
-    when: "Nach dem Umzug von Abos aus einem anderen System – mit Link zum Hinterlegen der Zahlungsart, wenn kein Mollie-Mandat übernommen wurde.",
+    when: "Bei der Aktivierung einer Kohorte im Umzug – „für dich ändert sich nichts“, mit Link zum Kundenportal.",
   },
   subscription_reminder: {
     label: "Erinnerung vor der Lieferung",

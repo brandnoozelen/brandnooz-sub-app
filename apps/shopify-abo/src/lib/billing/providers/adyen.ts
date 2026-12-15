@@ -220,6 +220,31 @@ export function adyenProvider(
       return { refundId: String(body.pspReference) };
     },
 
+    async checkReference(ref) {
+      if (ref.provider !== "adyen") return { ok: false, reason: "Referenz ist nicht Adyen" };
+      // Gespeicherte Zahlungsarten des Kunden (Checkout-API, nur lesend)
+      const query = new URLSearchParams({
+        merchantAccount: credentials.merchantAccount,
+        shopperReference: ref.shopperReference,
+      });
+      const response = await fetchImpl(
+        `${adyenBaseUrl(credentials, sandbox)}/storedPaymentMethods?${query.toString()}`,
+        { method: "GET", headers: { "x-api-key": credentials.apiKey } },
+      );
+      const body = await readJson(response);
+      if (!response.ok)
+        throw new ProviderError(
+          `Adyen ${response.status}: ${str(body.message) ?? "unbekannter Fehler"}`,
+          response.status,
+        );
+      const stored = Array.isArray(body.storedPaymentMethods)
+        ? (body.storedPaymentMethods as { id?: string }[])
+        : [];
+      return stored.some((m) => m.id === ref.storedPaymentMethodId)
+        ? { ok: true }
+        : { ok: false, reason: "Adyen-Token zu diesem Kunden nicht gefunden" };
+    },
+
     async testConnection() {
       const { response, body } = await call("/paymentMethods", {
         merchantAccount: credentials.merchantAccount,

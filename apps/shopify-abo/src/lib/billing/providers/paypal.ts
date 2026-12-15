@@ -222,6 +222,27 @@ export function paypalProvider(
       return { refundId: body.id };
     },
 
+    async checkReference(ref) {
+      if (ref.provider !== "paypal_direct")
+        return { ok: false, reason: "Referenz ist nicht PayPal" };
+      const response = await fetchImpl(
+        `${base}/v1/billing-agreements/agreements/${encodeURIComponent(ref.billingAgreementId)}`,
+        { method: "GET", headers: { authorization: `Bearer ${await accessToken()}` } },
+      );
+      const body = await readJson(response);
+      if (response.status === 404)
+        return { ok: false, reason: "PayPal-Vereinbarung nicht gefunden" };
+      if (!response.ok)
+        throw new ProviderError(
+          `PayPal ${response.status}: Vereinbarung nicht lesbar`,
+          response.status,
+        );
+      const state = String(body.state ?? "").toLowerCase();
+      return state === "active"
+        ? { ok: true }
+        : { ok: false, reason: `PayPal-Vereinbarung ist „${state || "unbekannt"}“` };
+    },
+
     async testConnection() {
       await accessToken();
       return "PayPal verbunden.";

@@ -11,6 +11,7 @@ export * from "./queries/providers.js";
 export * from "./queries/portal.js";
 export * from "./queries/admin.js";
 export * from "./queries/orders.js";
+export * from "./queries/migration.js";
 export { runMigrations } from "./migrations.js";
 export { keyringFromEnv, type Keyring } from "./secret-box.js";
 // Eine drizzle-Instanz für alle Pakete (CLAUDE.md Regel 7)

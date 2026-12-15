@@ -113,6 +113,20 @@
       "when": 1797337972962,
       "tag": "0015_orders_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797339019657,
+      "tag": "0016_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797339020074,
+      "tag": "0017_migration_rls",
+      "breakpoints": true
     }
   ]
 }

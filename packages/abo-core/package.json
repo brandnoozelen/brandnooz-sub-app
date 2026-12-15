@@ -28,6 +28,10 @@
     "./mail": {
       "types": "./dist/mail-template-rules.d.ts",
       "default": "./dist/mail-template-rules.js"
+    },
+    "./migration": {
+      "types": "./dist/migration-rules.d.ts",
+      "default": "./dist/migration-rules.js"
     }
   },
   "files": [

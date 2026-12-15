@@ -275,6 +275,9 @@ export async function onboardContract(
     subscriptionContract: ShopifyContract | null;
   }>(CONTRACT_QUERY, { id: contractGid });
   if (!shopify) throw new Error(`Vertrag ${contractGid} nicht gefunden`);
+  // Umzug (A9): Den Vertrag hat die App selbst angelegt; das Abo besteht schon (Job migration_shopify)
+  if (shopify.lines.nodes.some((l) => attribute(l.customAttributes, PROPERTY.migration)))
+    return { status: "foreign", note: "Umzug – Abo besteht schon in der App" };
 
   let plan: Plan | null = null;
   for (const line of shopify.lines.nodes) {
