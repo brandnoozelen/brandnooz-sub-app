@@ -37,9 +37,19 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   Sandbox in `apps/shopify-abo/src/lib/billing/provider-billing.db.test.ts` (Antworten nachgebildet).
   Der Durchlauf in den echten Sandboxen fehlt noch (Zugänge). Offen sind auch PayPal-Vereinbarung
   über Orders v2, Adyen-Live-Präfix und SEPA-Token-Typ.
-- **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist; A6 Kundenportal.
+- **A6 Kundenportal** (15.12.2026, Rechner B, Branch `a6-kundenportal` auf A5): App-Proxy-Portal
+  `/apps/abo` (`apps/shopify-abo/src/lib/portal/`, Route `app/proxy/[[...path]]`), Anmeldung per
+  Shopify-Konto oder E-Mail-Link, Pausieren mit Jahreslimit, Kündigen mit Gründen und
+  Rückhalteangeboten, Kündigungsbutton § 312k, Adresse, Zahlungsart (Weg A), Abgleich mit Shopify
+  (Job `portal_sync`), DSGVO-Auskunft, Einstellungsseite „Kundenportal“. Regeln in
+  `packages/abo-core/src/portal-rules.ts`, Datenbank in `packages/db/src/queries/portal.ts`
+  (Migrationen 0010/0011). Entscheidungen 30–36. Abnahme mit signierten Proxy-Anfragen in
+  `apps/shopify-abo/src/lib/portal/portal.db.test.ts`. Offen: Wechsel Weg B → A (Nr. 36), Link im
+  Theme (Rechner A), Aktionen Überspringen/Intervall/Menge/Tausch.
+- **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist (der Anmeldelink braucht ihn,
+  Link: `https://<shop>/apps/abo/anmelden?t=<token>`); A7 Admin.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
-- Später: `customers/data_request` (A6); Pläne lassen sich noch nicht löschen.
+- Später: Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der
   Theme-Block im brandnooz-Theme funktioniert.
 

@@ -24,6 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a href="/plaene">Abo-Pläne</a>
           <a href="/ausgaben">Ausgaben</a>
           <a href="/zahlungsanbieter">Zahlungsanbieter</a>
+          <a href="/kundenportal">Kundenportal</a>
         </ui-nav-menu>
         {children}
       </body>

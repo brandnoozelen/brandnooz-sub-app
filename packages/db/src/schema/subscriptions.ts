@@ -102,6 +102,10 @@ export const shopSettings = pgTable(
     cancelReasons: jsonb().$type<CancelReason[]>().notNull().default(DEFAULT_CANCEL_REASONS),
     /** SEPA (GoCardless): Zahlung so viele Tage vor dem Termin anlegen, damit sie am Termin eingezogen wird */
     sepaLeadDays: integer().notNull().default(6),
+    /** Kundenportal: so oft je Kalenderjahr pausieren (Reset 1.1.); 0 = gar nicht */
+    pauseLimitPerYear: integer().notNull().default(2),
+    /** Kundenportal: Hinweis unter „Pausieren“ (z. B. was mit der Box passiert) */
+    pauseNote: text().notNull().default(""),
     /** Warnungen aus dem täglichen Abgleich an diese Adresse */
     alertEmail: text(),
     updatedAt: updatedAt(),
@@ -113,7 +117,8 @@ export const shopSettings = pgTable(
         and jsonb_array_length(${t.retryDays}) <= 5
         and ${t.puppyProtectionDays} between 0 and 30
         and ${t.puppyProtectionMode} in ('shift', 'next')
-        and ${t.sepaLeadDays} between 2 and 14`,
+        and ${t.sepaLeadDays} between 2 and 14
+        and ${t.pauseLimitPerYear} between 0 and 12`,
     ),
   ],
 );
@@ -452,7 +457,8 @@ export const mails = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     shopId: shopId(),
-    contractId: uuid().notNull(),
+    /** null: Mail ohne zugeordnetes Abo (Anmeldelink, Kündigung ohne passendes Abo – A6) */
+    contractId: uuid(),
     /** Vorlage aus abo-core MAIL_TEMPLATES, z. B. subscription_reminder */
     template: text().notNull(),
     key: text().notNull(),
@@ -471,6 +477,9 @@ export const mails = pgTable(
       name: "mails_contract_same_shop",
     }).onDelete("cascade"),
     uniqueIndex().on(t.contractId, t.key),
+    uniqueIndex("mails_shop_key_without_contract")
+      .on(t.shopId, t.key)
+      .where(sql`${t.contractId} is null`),
     index().on(t.status, t.createdAt),
     check("mails_status", sql`${t.status} in ('pending', 'sent', 'skipped')`),
   ],

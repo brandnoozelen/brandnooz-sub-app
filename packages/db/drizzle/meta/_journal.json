@@ -71,6 +71,20 @@
       "when": 1797322153035,
       "tag": "0009_provider_billing_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797325101430,
+      "tag": "0010_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797325101820,
+      "tag": "0011_portal_rls",
+      "breakpoints": true
     }
   ]
 }

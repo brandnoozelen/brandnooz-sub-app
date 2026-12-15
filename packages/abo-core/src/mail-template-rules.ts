@@ -67,6 +67,15 @@ export const MAIL_TEMPLATES = {
     label: "Anmeldelink Kundenportal",
     when: "Wenn ein Kunde unter „Mein Abo“ einen Anmeldelink anfordert.",
   },
+  // Abo-App: Kündigungsbestätigung (§ 312k BGB) und Pause aus dem Kundenportal (A6)
+  cancellation_confirmation: {
+    label: "Kündigung eingegangen",
+    when: "Sofort nach einer Kündigung im Portal oder über den Kündigungsbutton – mit Datum und Uhrzeit des Eingangs.",
+  },
+  subscription_paused: {
+    label: "Lieferung pausiert",
+    when: "Wenn ein Kunde im Portal pausiert – mit dem Termin der nächsten Box.",
+  },
 } as const;
 
 export type MailTemplateKey = keyof typeof MAIL_TEMPLATES;

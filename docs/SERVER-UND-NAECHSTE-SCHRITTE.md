@@ -95,3 +95,5 @@ A-Record (+ AAAA) auf die Server-IP setzen – vor dem Caddy-Start, sonst kein Z
 | 13  | GitHub: neues Repo anlegen, Lesezugriff wawisys (Quelle für die Kopie), ghcr.io, Secrets (`DEPLOY_SSH_KEY`, `SHOPIFY_API_SECRET`, …)                              | Len                    | A1              |
 | 14  | Hetzner Storage Box für Backups                                                                                                                                   | Len                    | A1              |
 | 15  | AVV mit Hetzner, Adyen, GoCardless, PayPal                                                                                                                        | Brandnooz              | Go-live         |
+| 16  | Theme: Link „Verträge hier kündigen“ → `/apps/abo/kuendigungsbutton` gut sichtbar (Footer), „Mein Abo“ → `/apps/abo` (§ 312k, ENTSCHEIDUNGEN 33)                  | Rechner A              | A6-Abnahme      |
+| 17  | Wechsel Weg B → A: was passiert mit der 0-€-Bestellung des Wechsels (ENTSCHEIDUNGEN 36)?                                                                          | Brandnooz              | A6 Rest         |

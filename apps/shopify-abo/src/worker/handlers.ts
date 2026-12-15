@@ -4,6 +4,7 @@ import {
   PAYMENT_UPDATE_JOB,
   PROVIDER_EVENT_JOB,
   PROVIDER_ORDER_JOB,
+  answerDataRequest,
   enqueueJob,
   getProviderAccount,
   eq,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/storefront/config";
 import { syncPlan } from "@/lib/plans/sync";
 import { offlineAdmin } from "@/lib/shopify/auth";
+import { PORTAL_SYNC_JOB, portalSyncPayload, runPortalSync } from "@/lib/portal/shopify-sync";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
 import { z } from "zod";
 
@@ -51,6 +53,15 @@ const redactBody = z.object({
     id: z.union([z.number(), z.string()]).nullish(),
     email: z.string().nullish(),
   }),
+});
+
+/** customers/data_request: Kunden-ID als Zahl, E-Mail kann fehlen, Kennung der Anfrage */
+const dataRequestBody = z.object({
+  customer: z.object({
+    id: z.union([z.number(), z.string()]).nullish(),
+    email: z.string().nullish(),
+  }),
+  data_request: z.object({ id: z.union([z.number(), z.string()]) }).nullish(),
 });
 
 const contractBody = z.object({
@@ -132,9 +143,20 @@ async function handleWebhook(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
       // 48 h nach der Deinstallation: alle Daten des Shops löschen (Fremdschlüssel mit CASCADE)
       await tx.delete(shops).where(eq(shops.id, job.shopId));
       return { result: { deleted: "shop" } };
-    case "customers/data_request":
-      // TODO A6: Auskunft aus Verträgen zusammenstellen und an den Händler schicken.
-      return { result: { note: "Auskunft folgt in A6" }, clearPayload: true };
+    case "customers/data_request": {
+      // Auskunft an die Adresse des Händlers (alertEmail); er antwortet dem Kunden
+      const body = dataRequestBody.parse(job.payload.body);
+      const result = await answerDataRequest(tx, job.shopId, {
+        requestId: String(body.data_request?.id ?? job.id),
+        customerGid: body.customer.id == null ? null : `gid://shopify/Customer/${body.customer.id}`,
+        email: body.customer.email ?? null,
+      });
+      if (!result.mailedTo)
+        console.warn(
+          `[data_request] ${String(job.payload.shop)}: keine Adresse für Warnungen hinterlegt – Auskunft bitte im Job-Ergebnis nachsehen`,
+        );
+      return { result: { ...result }, clearPayload: true };
+    }
     case "customers/redact": {
       const { customer } = redactBody.parse(job.payload.body);
       const result = await redactCustomer(tx, job.shopId, {
@@ -311,6 +333,13 @@ async function handleContractStatus(job: ClaimedJob, tx: Tx): Promise<HandlerRes
   };
 }
 
+/** Änderung aus dem Kundenportal (Termin, Rabatt) in den Shopify-Vertrag */
+async function handlePortalSync(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const request = portalSyncPayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: { action: request.action, ...(await runPortalSync(admin, tx, request)) } };
+}
+
 /** Update-Mail „Zahlungsart aktualisieren“ von Shopify */
 async function handlePaymentUpdate(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   const { contractId } = contractPayload.parse(job.payload);
@@ -325,6 +354,7 @@ export const HANDLERS: Record<string, Handler> = {
   [CHARGE_JOB]: handleCharge,
   [CONTRACT_STATUS_JOB]: handleContractStatus,
   [PAYMENT_UPDATE_JOB]: handlePaymentUpdate,
+  [PORTAL_SYNC_JOB]: handlePortalSync,
   [PROVIDER_ORDER_JOB]: handleProviderOrder,
   [PROVIDER_EVENT_JOB]: handleProviderEvent,
   [WEBHOOK_JOB]: handleWebhook,

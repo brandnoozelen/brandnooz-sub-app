@@ -88,7 +88,8 @@ async function addEvent(
 }
 
 export interface NewMail {
-  contractId: string;
+  /** null: Mail ohne Abo (Anmeldelink, Kündigung ohne passendes Abo) – `key` ist dann je Shop einmalig */
+  contractId: string | null;
   template: string;
   /** Einmaligkeit je Abo, z. B. „reminder:4“ */
   key: string;
@@ -118,7 +119,7 @@ async function enqueue(tx: Tx, shopId: string, type: string, payload: Record<str
   await tx.insert(jobs).values({ shopId, type, payload });
 }
 
-async function endContract(
+export async function endContract(
   tx: Tx,
   shopId: string,
   contract: Contract,
