@@ -46,7 +46,7 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
 ## Offene Punkte außerhalb des Codes
 
 - Server-IP und Domain
-- Shopify-App, Dev-Store, client_id
+- Shopify-App angelegt, client_id in `shopify.app.toml` (15.12.2026); Dev-Store fehlt noch
 - Zugriff auf die Subscription-APIs beantragen (PPM BR-34) und 9 Fragen an Shopify (BR-35)
 - GitHub-Secrets und Storage Box
 - Welpenschutz: Variante a oder b, Bundesland

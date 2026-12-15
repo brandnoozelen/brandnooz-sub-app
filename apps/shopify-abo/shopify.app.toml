@@ -1,7 +1,7 @@
 # Shopify-App-Konfiguration, wird mit `shopify app deploy` übertragen.
 # client_id kommt aus dem Dev Dashboard (`shopify app config link`), APP_DOMAIN steht in Sprint A1 fest.
 
-client_id = ""
+client_id = "710c09fc4e08810f97404096908dcca2"
 name = "brandnooz Abo"
 application_url = "https://APP_DOMAIN/"
 embedded = true
