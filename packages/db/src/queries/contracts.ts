@@ -9,7 +9,13 @@ export type BillingProvider = Contract["billingProvider"];
 
 /** Referenz beim Zahlungsanbieter (Weg B) */
 export type PaymentRef =
-  | { provider: "adyen"; shopperReference: string; storedPaymentMethodId: string }
+  | {
+      provider: "adyen";
+      shopperReference: string;
+      storedPaymentMethodId: string;
+      /** Art des Tokens bei Adyen: „scheme“ (Karte, Vorgabe) oder z. B. „sepadirectdebit“ */
+      paymentMethodType?: string;
+    }
   | { provider: "gocardless"; customerId: string | null; mandateId: string }
   | { provider: "paypal_direct"; billingAgreementId: string };
 

@@ -14,10 +14,22 @@ import {
   listMails,
   lockCharge,
   mirrorShopifyStatus,
+  PROVIDER_ORDER_JOB,
+  chargebackCycle,
+  findCycleByProviderPayment,
+  markOrderSynced,
+  noteProviderPayment,
+  orderKey,
   parseIdempotencyKey,
+  parseOrderKey,
   planRenewals,
   type ChargeRequest,
 } from "./queries/renewals.js";
+import {
+  getProviderAccount,
+  listProviderAccounts,
+  saveProviderAccount,
+} from "./queries/providers.js";
 import { saveShopToken } from "./queries/shops.js";
 import { billingCycles, contracts, jobs } from "./schema/index.js";
 import { derivedKeyring } from "./secret-box.js";
@@ -181,14 +193,24 @@ describe("Planer", () => {
     expect(await jobsFor(shop, CHARGE_JOB, later)).toHaveLength(0);
   });
 
-  it("Weg B bucht der Planer (noch) nicht ab", async () => {
+  it("Weg B: GoCardless mit SEPA-Vorlauf (6 Tage), Adyen am Termin", async () => {
     // Ohne Zahlungsreferenz darf Weg B keinen Stichtag haben (Datenbank) – mit Referenz:
-    const id = await add(shop, {
+    const sepa = await add(shop, {
       billingProvider: "gocardless",
       paymentRef: { provider: "gocardless", customerId: "CU1", mandateId: "MD1" },
     });
+    const card = await add(shop, {
+      billingProvider: "adyen",
+      paymentRef: { provider: "adyen", shopperReference: "S1", storedPaymentMethodId: "P1" },
+    });
+    await plan(shop, at("2027-03-14T06:00:00Z"));
+    expect(await jobsFor(shop, CHARGE_JOB, sepa)).toHaveLength(0);
+    await plan(shop, at("2027-03-15T05:10:00Z"));
+    expect(await jobsFor(shop, CHARGE_JOB, sepa)).toHaveLength(1);
+    expect(await jobsFor(shop, CHARGE_JOB, card)).toHaveLength(0);
     await plan(shop, CHARGE);
-    expect(await cycles(shop, id)).toHaveLength(0);
+    expect(await jobsFor(shop, CHARGE_JOB, card)).toHaveLength(1);
+    expect(await jobsFor(shop, CHARGE_JOB, sepa)).toHaveLength(1);
   });
 
   it("fällig: Abbuchung genau einmal eingereiht, auch bei zwei Planern gleichzeitig", async () => {
@@ -473,6 +495,160 @@ describe("Abnahme A4: ein Monat mit 1.000 Abos ohne Doppelbuchung", () => {
     );
     expect(next[0]!.n).toBe(N - N / 20);
   }, 300_000);
+});
+
+describe("Weg B (A5)", () => {
+  let shop = "";
+  beforeAll(async () => {
+    shop = await newShop("wegb");
+  });
+  const sepa = () =>
+    add(shop, {
+      billingProvider: "gocardless",
+      paymentRef: { provider: "gocardless", customerId: "CU1", mandateId: "MD1" },
+    });
+
+  it("Schlüssel der Bestellung: einer je Zyklus, nicht mit dem Versuch zu verwechseln", () => {
+    const r = { contractId: randomUUID(), cycle: 4 };
+    expect(parseOrderKey(orderKey(r))).toEqual(r);
+    expect(parseIdempotencyKey(orderKey(r))).toBeNull();
+    expect(parseOrderKey(idempotencyKey({ ...r, attempt: 1 }))).toBeNull();
+  });
+
+  it("bezahlt: Bestellung fehlt → Planer reiht sie nach zwei Stunden erneut ein, bis sie da ist", async () => {
+    const id = await sepa();
+    await plan(shop, at("2027-03-15T05:10:00Z"));
+    const r = { contractId: id, cycle: 2, attempt: 1 };
+    await withShop(app, shop, (tx) => noteProviderPayment(tx, r, `PM${run}1`));
+    expect(await withShop(app, shop, (tx) => findCycleByProviderPayment(tx, `PM${run}1`))).toEqual({
+      contractId: id,
+      cycle: 2,
+    });
+    await withShop(app, shop, (tx) =>
+      completeCycle(
+        tx,
+        shop,
+        { contractId: id, cycle: 2, orderGid: null, attemptGid: null },
+        CHARGE,
+      ),
+    );
+    const later = at("2027-03-25T08:00:00Z");
+    expect((await plan(shop, later)).orders).toBeGreaterThanOrEqual(1);
+    expect(await jobsFor(shop, PROVIDER_ORDER_JOB, id)).toHaveLength(1);
+    // Job wartet noch: nicht doppelt
+    await plan(shop, at("2027-03-26T08:00:00Z"));
+    expect(await jobsFor(shop, PROVIDER_ORDER_JOB, id)).toHaveLength(1);
+    await withShop(app, shop, (tx) =>
+      markOrderSynced(tx, shop, { contractId: id, cycle: 2 }, "gid://shopify/Order/77", later),
+    );
+    await withShop(app, shop, (tx) =>
+      tx
+        .update(jobs)
+        .set({ status: "done" })
+        .where(sql`${jobs.payload}->>'contractId' = ${id}`),
+    );
+    await plan(shop, at("2027-03-27T08:00:00Z"));
+    expect(await jobsFor(shop, PROVIDER_ORDER_JOB, id)).toHaveLength(1);
+    const [c] = await cycles(shop, id);
+    expect(c).toMatchObject({ shopifyOrderGid: "gid://shopify/Order/77" });
+    expect(c!.orderSyncedAt).not.toBeNull();
+  });
+
+  it("SEPA-Abbuchung ohne Ergebnis: erst nach 24 Stunden erneut nachgefragt", async () => {
+    const id = await sepa();
+    await plan(shop, at("2027-03-15T05:10:00Z"));
+    await withShop(app, shop, (tx) =>
+      tx
+        .update(jobs)
+        .set({ status: "failed" })
+        .where(sql`${jobs.payload}->>'contractId' = ${id}`),
+    );
+    // updatedAt ist die echte Uhr (vor 2027) – also deutlich älter als 24 h; 1 Stunde reicht nicht
+    await withShop(app, shop, (tx) =>
+      tx
+        .update(billingCycles)
+        .set({ updatedAt: at("2027-03-15T05:10:00Z") })
+        .where(eq(billingCycles.contractId, id)),
+    );
+    expect(
+      (await plan(shop, at("2027-03-15T08:00:00Z"))).stale.map((s) => s.contractId),
+    ).not.toContain(id);
+    expect((await plan(shop, at("2027-03-16T06:00:00Z"))).stale).toContainEqual({
+      contractId: id,
+      cycle: 2,
+      attempt: 1,
+    });
+  });
+
+  it("Rücklastschrift: Abo pausiert, nächster Zyklus fällt aus, Mail – nur einmal", async () => {
+    const id = await sepa();
+    await plan(shop, at("2027-03-15T05:10:00Z"));
+    await withShop(app, shop, (tx) =>
+      completeCycle(
+        tx,
+        shop,
+        { contractId: id, cycle: 2, orderGid: null, attemptGid: null },
+        CHARGE,
+      ),
+    );
+    // nächster Zyklus schon angelegt (Vorlauf für April)
+    await plan(shop, at("2027-04-14T06:00:00Z"));
+    const input = { contractId: id, cycle: 2, reason: "Rücklastschrift (MD06)", code: "MD06" };
+    const now = at("2027-04-15T09:00:00Z");
+    expect(await withShop(app, shop, (tx) => chargebackCycle(tx, shop, input, now))).toBe(true);
+    expect(await withShop(app, shop, (tx) => chargebackCycle(tx, shop, input, now))).toBe(false);
+    const all = await cycles(shop, id);
+    expect(all.map((c) => [c.cycle, c.status])).toEqual([
+      [2, "paid"],
+      [3, "skipped"],
+    ]);
+    expect(all[0]!.chargedBackAt).not.toBeNull();
+    expect(await withShop(app, shop, (tx) => getContract(tx, id))).toMatchObject({
+      status: "paused",
+    });
+    expect(await jobsFor(shop, CONTRACT_STATUS_JOB, id)).toHaveLength(1);
+    const sent = await withShop(app, shop, (tx) => listMails(tx, id));
+    expect(sent.filter((m) => m.template === "subscription_chargeback")).toHaveLength(1);
+  });
+
+  it("Zugänge beim Anbieter: verschlüsselt, je Shop getrennt, ohne Geheimnisse in der Liste", async () => {
+    const other = await newShop("wegb-other");
+    await withShop(app, shop, (tx) =>
+      saveProviderAccount(
+        tx,
+        shop,
+        {
+          provider: "gocardless",
+          sandbox: true,
+          credentials: { accessToken: "geheim", webhookSecret: "w" },
+        },
+        keyring,
+      ),
+    );
+    const raw = await owner.execute(
+      sql`select credentials_encrypted from provider_accounts where shop_id = ${shop}`,
+    );
+    expect(JSON.stringify(raw)).not.toContain("geheim");
+    expect(
+      (await withShop(app, shop, (tx) => getProviderAccount(tx, shop, "gocardless", keyring)))
+        ?.credentials.accessToken,
+    ).toBe("geheim");
+    expect(
+      await withShop(app, other, (tx) => getProviderAccount(tx, other, "gocardless", keyring)),
+    ).toBeNull();
+    expect(await withShop(app, other, (tx) => listProviderAccounts(tx))).toEqual([]);
+    expect(await withShop(app, shop, (tx) => listProviderAccounts(tx))).toMatchObject([
+      { provider: "gocardless", sandbox: true },
+    ]);
+    // Wert lässt sich nicht in einen anderen Shop kopieren (Kontext im Schlüssel)
+    await owner.execute(
+      sql`insert into provider_accounts (shop_id, provider, credentials_encrypted)
+          select ${other}, provider, credentials_encrypted from provider_accounts where shop_id = ${shop}`,
+    );
+    await expect(
+      withShop(app, other, (tx) => getProviderAccount(tx, other, "gocardless", keyring)),
+    ).rejects.toThrow();
+  });
 });
 
 describe("Wiederkehrende Jobs je Shop", () => {

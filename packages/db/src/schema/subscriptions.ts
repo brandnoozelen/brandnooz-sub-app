@@ -100,6 +100,8 @@ export const shopSettings = pgTable(
     holidayRegion: text().notNull().default("DE"),
     /** Kündigungsgründe mit Rückhalteangebot im Portal; „Anderer Grund“ kommt dazu */
     cancelReasons: jsonb().$type<CancelReason[]>().notNull().default(DEFAULT_CANCEL_REASONS),
+    /** SEPA (GoCardless): Zahlung so viele Tage vor dem Termin anlegen, damit sie am Termin eingezogen wird */
+    sepaLeadDays: integer().notNull().default(6),
     /** Warnungen aus dem täglichen Abgleich an diese Adresse */
     alertEmail: text(),
     updatedAt: updatedAt(),
@@ -110,7 +112,8 @@ export const shopSettings = pgTable(
       sql`${t.reminderDays} between 0 and 14 and ${t.afterFailure} in ('pause', 'cancel')
         and jsonb_array_length(${t.retryDays}) <= 5
         and ${t.puppyProtectionDays} between 0 and 30
-        and ${t.puppyProtectionMode} in ('shift', 'next')`,
+        and ${t.puppyProtectionMode} in ('shift', 'next')
+        and ${t.sepaLeadDays} between 2 and 14`,
     ),
   ],
 );
@@ -347,6 +350,10 @@ export const billingCycles = pgTable(
     remindedAt: timestamp({ withTimezone: true }),
     retryAt: timestamp({ withTimezone: true }),
     paidAt: timestamp({ withTimezone: true }),
+    /** Weg B: Bestellung in Shopify angelegt, Zahlung eingetragen und `payment-ok` gesetzt (A5) */
+    orderSyncedAt: timestamp({ withTimezone: true }),
+    /** Weg B: Rücklastschrift bzw. Chargeback nach der Zahlung (A5) */
+    chargedBackAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

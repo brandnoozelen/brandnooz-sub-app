@@ -9,7 +9,8 @@
     "start": "next start --port 3200",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:db": "VITEST_DB=1 vitest run"
   },
   "dependencies": {
     "@bnz-abo/core": "workspace:*",

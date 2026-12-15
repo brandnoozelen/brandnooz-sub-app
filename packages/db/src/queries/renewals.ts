@@ -2,7 +2,8 @@
  * Quelle: wawisys packages/db/src/queries/subscription-renewals.ts (Stand 03.12.2026), Planer
  * (planRenewals), completeRenewal, failRenewal.
  * Abo-App: Die Bestellung entsteht in Shopify (Billing Attempt), nicht hier – der Planer legt nur
- * Zyklen an und reiht je fälligem Zyklus einen Abbuchungs-Job ein. Ohne Bestand, Versand, Boxen,
+ * Zyklen an und reiht je fälligem Zyklus einen Abbuchungs-Job ein. Weg B (A5): Der Job bucht beim
+ * Anbieter ab (Adyen, GoCardless, PayPal direkt), danach entsteht die Bestellung in Shopify. Ohne Bestand, Versand, Boxen,
  * Rechnungsmodus, Einmal-Artikel. Neu: Stichtag der Kohorte (Regel 2), Abgleich mit dem Status in
  * Shopify, Mail-Ausgang statt Mail-Jobs. Zyklus-Nummer = Lieferung, die er bezahlt (1 = Checkout).
  */
@@ -34,10 +35,16 @@ export const CHARGE_JOB = "billing_charge";
 export const CONTRACT_STATUS_JOB = "contract_status";
 /** Shopify schickt dem Kunden den Link „Zahlungsart aktualisieren“ (Payload { contractId }) */
 export const PAYMENT_UPDATE_JOB = "payment_update_email";
+/** Weg B: nach der Zahlung beim Anbieter die Bestellung in Shopify anlegen (Payload { contractId, cycle }) */
+export const PROVIDER_ORDER_JOB = "provider_order";
+/** Weg B: Webhook eines Zahlungsanbieters verarbeiten (Payload { provider, event }) */
+export const PROVIDER_EVENT_JOB = "provider_event";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Abbuchung ohne Ergebnis so lange: Ergebnis in Shopify nachfragen (Webhook verloren) */
 export const STALE_CHARGE_MS = 2 * 60 * 60 * 1000;
+/** SEPA-Lastschrift: Ergebnis kommt erst Tage nach dem Einzug – seltener nachfragen */
+export const STALE_SEPA_MS = 24 * 60 * 60 * 1000;
 
 export type BillingCycle = typeof billingCycles.$inferSelect;
 export type ContractStatusAction = "pause" | "fail" | "cancel" | "activate";
@@ -51,6 +58,18 @@ export interface ChargeRequest {
 }
 
 export const idempotencyKey = (r: ChargeRequest) => `${r.contractId}:${r.cycle}:${r.attempt}`;
+
+/**
+ * Weg B: Schlüssel des Billing Attempts, der die (unbezahlte) Bestellung in Shopify anlegt – einer
+ * je Zyklus, egal wie viele Versuche beim Anbieter nötig waren.
+ */
+export const orderKey = (r: Pick<ChargeRequest, "contractId" | "cycle">) =>
+  `${r.contractId}:${r.cycle}:order`;
+
+export function parseOrderKey(key: string): Pick<ChargeRequest, "contractId" | "cycle"> | null {
+  const m = /^([0-9a-f-]{36}):(\d+):order$/.exec(key);
+  return m ? { contractId: m[1]!, cycle: Number(m[2]) } : null;
+}
 
 /** Umkehrung von `idempotencyKey`; null, wenn der Schlüssel nicht von dieser App stammt */
 export function parseIdempotencyKey(key: string): ChargeRequest | null {
@@ -132,8 +151,10 @@ export interface PlannerResult {
   ended: number;
   /** Abbuchungen jetzt eingereiht (erste Versuche und Wiederholungen) */
   charges: ChargeRequest[];
-  /** Abbuchungen ohne Ergebnis, deren Stand in Shopify erneut abgefragt wird */
+  /** Abbuchungen ohne Ergebnis, deren Stand in Shopify bzw. beim Anbieter erneut abgefragt wird */
   stale: ChargeRequest[];
+  /** Weg B: bezahlt, aber Bestellung in Shopify noch nicht fertig – Job erneut eingereiht */
+  orders: number;
   /** Zyklen übersprungen, weil die App für den Termin nicht (mehr) abbucht (Regel 2) */
   blocked: number;
 }
@@ -145,9 +166,12 @@ export interface PlannerResult {
  *
  * 1. Termin im Vorlauf der Erinnerung → Zyklus mit Betrag anlegen, Erinnerung in den Ausgang
  * 2. Zyklus fällig (bzw. Wiederholung fällig) → „charging“, Abbuchungs-Job
- * 3. Abbuchung seit STALE_CHARGE_MS ohne Ergebnis → Job erneut (gleicher Idempotenz-Schlüssel)
+ * 3. Abbuchung seit STALE_CHARGE_MS (SEPA: STALE_SEPA_MS) ohne Ergebnis → Job erneut (gleicher
+ *    Idempotenz-Schlüssel, Shopify bzw. Anbieter liefern denselben Versuch)
+ * 4. Weg B: bezahlt, aber die Bestellung in Shopify fehlt noch → Job erneut
  *
- * Nur Weg A (billing_provider shopify). Weg B folgt in A5.
+ * Weg A und B. GoCardless (SEPA) wird `sepaLeadDays` vor dem Termin eingereiht und mit
+ * charge_date = Termin angelegt, damit am Termin eingezogen wird.
  */
 export async function planRenewals(
   tx: Tx,
@@ -161,11 +185,16 @@ export async function planRenewals(
     ended: 0,
     charges: [],
     stale: [],
+    orders: 0,
     blocked: 0,
   };
+  const leadMs = settings.sepaLeadDays * DAY_MS;
 
   // 1. Zyklen anlegen
-  const horizon = new Date(now.getTime() + settings.reminderDays * DAY_MS);
+  // Zyklus spätestens anlegen, wenn die SEPA-Zahlung eingereiht werden muss
+  const horizon = new Date(
+    now.getTime() + Math.max(settings.reminderDays, settings.sepaLeadDays) * DAY_MS,
+  );
   const open = tx
     .select({ one: sql`1` })
     .from(billingCycles)
@@ -181,7 +210,6 @@ export async function planRenewals(
     .where(
       and(
         inArray(contracts.status, ["active", "cancelled"]),
-        eq(contracts.billingProvider, "shopify"),
         isNotNull(contracts.billingFrom),
         lte(contracts.nextBillingAt, horizon),
         sql`not exists (${open})`,
@@ -290,7 +318,7 @@ export async function planRenewals(
     }
   }
 
-  // 2. Fällige Zyklen und fällige Wiederholungen abbuchen
+  // 2. Fällige Zyklen und fällige Wiederholungen abbuchen (SEPA: erster Versuch mit Vorlauf)
   const due = await tx
     .select({ cycle: billingCycles, contract: contracts })
     .from(billingCycles)
@@ -298,9 +326,8 @@ export async function planRenewals(
     .where(
       and(
         eq(billingCycles.status, "scheduled"),
-        sql`coalesce(${billingCycles.retryAt}, ${billingCycles.dueAt}) <= ${now.toISOString()}::timestamptz`,
+        sql`coalesce(${billingCycles.retryAt}, ${billingCycles.dueAt} - case when ${contracts.billingProvider} = 'gocardless' then ${leadMs}::bigint * interval '1 millisecond' else interval '0' end) <= ${now.toISOString()}::timestamptz`,
         inArray(contracts.status, ["active", "cancelled"]),
-        eq(contracts.billingProvider, "shopify"),
       ),
     )
     .orderBy(asc(billingCycles.dueAt))
@@ -310,11 +337,16 @@ export async function planRenewals(
       eq(billingCycles.contractId, cycle.contractId),
       eq(billingCycles.cycle, cycle.cycle),
     );
-    // Stichtag zurückgenommen (Kohorte rückgängig) oder Abo ohne Shopify-Vertrag: nie abbuchen
-    if (!appBills(contract.billingFrom, cycle.dueAt) || !contract.shopifyContractGid) {
-      const reason = contract.shopifyContractGid
+    // Stichtag zurückgenommen (Kohorte rückgängig), Abo ohne Shopify-Vertrag oder Weg B ohne
+    // Zahlungsreferenz: nie abbuchen
+    const reason = !contract.shopifyContractGid
+      ? "Kein Vertrag in Shopify"
+      : !appBills(contract.billingFrom, cycle.dueAt)
         ? "Kein Stichtag – die Altplattform rechnet ab"
-        : "Kein Vertrag in Shopify";
+        : contract.billingProvider !== "shopify" && !contract.paymentRefEncrypted
+          ? "Keine Zahlungsreferenz beim Anbieter"
+          : null;
+    if (reason) {
       await tx
         .update(billingCycles)
         .set({ status: "skipped", lastError: reason, updatedAt: now })
@@ -345,17 +377,18 @@ export async function planRenewals(
       ),
     );
   const stale = await tx
-    .select()
+    .select({ cycle: billingCycles })
     .from(billingCycles)
+    .innerJoin(contracts, eq(contracts.id, billingCycles.contractId))
     .where(
       and(
         eq(billingCycles.status, "charging"),
-        lte(billingCycles.updatedAt, new Date(now.getTime() - STALE_CHARGE_MS)),
+        sql`${billingCycles.updatedAt} <= ${now.toISOString()}::timestamptz - case when ${contracts.billingProvider} = 'gocardless' then ${STALE_SEPA_MS}::bigint else ${STALE_CHARGE_MS}::bigint end * interval '1 millisecond'`,
         sql`not exists (${pending})`,
       ),
     )
-    .for("update", { skipLocked: true });
-  for (const cycle of stale) {
+    .for("update", { of: [billingCycles], skipLocked: true });
+  for (const { cycle } of stale) {
     await tx
       .update(billingCycles)
       .set({ updatedAt: now })
@@ -369,6 +402,42 @@ export async function planRenewals(
     };
     await enqueue(tx, shopId, CHARGE_JOB, { ...request });
     result.stale.push(request);
+  }
+
+  // 4. Weg B: bezahlt, Bestellung in Shopify noch offen (Job gescheitert oder Webhook verloren)
+  const orderPending = tx
+    .select({ one: sql`1` })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.type, PROVIDER_ORDER_JOB),
+        inArray(jobs.status, ["queued", "running"]),
+        sql`${jobs.payload}->>'contractId' = ${billingCycles.contractId}::text`,
+        sql`(${jobs.payload}->>'cycle')::int = ${billingCycles.cycle}`,
+      ),
+    );
+  const unsynced = await tx
+    .select({ contractId: billingCycles.contractId, cycle: billingCycles.cycle })
+    .from(billingCycles)
+    .innerJoin(contracts, eq(contracts.id, billingCycles.contractId))
+    .where(
+      and(
+        eq(billingCycles.status, "paid"),
+        sql`${contracts.billingProvider} <> 'shopify'`,
+        sql`${billingCycles.orderSyncedAt} is null`,
+        lte(billingCycles.updatedAt, new Date(now.getTime() - STALE_CHARGE_MS)),
+        sql`${billingCycles.paidAt} > ${now.toISOString()}::timestamptz - interval '30 days'`,
+        sql`not exists (${orderPending})`,
+      ),
+    )
+    .for("update", { of: [billingCycles], skipLocked: true });
+  for (const c of unsynced) {
+    await tx
+      .update(billingCycles)
+      .set({ updatedAt: now })
+      .where(and(eq(billingCycles.contractId, c.contractId), eq(billingCycles.cycle, c.cycle)));
+    await enqueue(tx, shopId, PROVIDER_ORDER_JOB, { contractId: c.contractId, cycle: c.cycle });
+    result.orders++;
   }
   return result;
 }
@@ -756,4 +825,129 @@ export async function mirrorShopifyStatus(
     default:
       return null;
   }
+}
+
+/** Weg B: Zahlung beim Anbieter angelegt (Adyen pspReference, GoCardless PM…, PayPal Capture) */
+export async function noteProviderPayment(
+  tx: Tx,
+  request: Pick<ChargeRequest, "contractId" | "cycle">,
+  paymentId: string,
+): Promise<void> {
+  await tx
+    .update(billingCycles)
+    .set({ providerPaymentId: paymentId })
+    .where(
+      and(eq(billingCycles.contractId, request.contractId), eq(billingCycles.cycle, request.cycle)),
+    );
+}
+
+/** Zyklus mit Abo (für die Bestellung in Shopify nach einer Zahlung über Weg B) */
+export async function getCycle(
+  tx: Tx,
+  request: Pick<ChargeRequest, "contractId" | "cycle">,
+): Promise<ChargeContext | null> {
+  const [row] = await tx
+    .select({ cycle: billingCycles, contract: contracts })
+    .from(billingCycles)
+    .innerJoin(contracts, eq(contracts.id, billingCycles.contractId))
+    .where(
+      and(eq(billingCycles.contractId, request.contractId), eq(billingCycles.cycle, request.cycle)),
+    );
+  if (!row) return null;
+  const lines = await tx
+    .select()
+    .from(contractLines)
+    .where(eq(contractLines.contractId, request.contractId))
+    .orderBy(asc(contractLines.position));
+  return { ...row, lines };
+}
+
+/** Zyklus zu einer Zahlung beim Anbieter (Rücklastschrift ohne eigene Referenz im Webhook) */
+export async function findCycleByProviderPayment(
+  tx: Tx,
+  paymentId: string,
+): Promise<Pick<ChargeRequest, "contractId" | "cycle"> | null> {
+  const [row] = await tx
+    .select({ contractId: billingCycles.contractId, cycle: billingCycles.cycle })
+    .from(billingCycles)
+    .where(eq(billingCycles.providerPaymentId, paymentId));
+  return row ?? null;
+}
+
+/** Weg B: Bestellung in Shopify angelegt, Zahlung eingetragen, `payment-ok` gesetzt */
+export async function markOrderSynced(
+  tx: Tx,
+  shopId: string,
+  request: Pick<ChargeRequest, "contractId" | "cycle">,
+  orderGid: string,
+  now = new Date(),
+  details: Record<string, unknown> = {},
+): Promise<void> {
+  await tx
+    .update(billingCycles)
+    .set({ shopifyOrderGid: orderGid, orderSyncedAt: now, updatedAt: now })
+    .where(
+      and(eq(billingCycles.contractId, request.contractId), eq(billingCycles.cycle, request.cycle)),
+    );
+  await addEvent(tx, shopId, request.contractId, "order_created", {
+    cycle: request.cycle,
+    orderGid,
+    ...details,
+  });
+}
+
+/**
+ * Rücklastschrift bzw. Chargeback nach einer bezahlten Lieferung (Konzept §2: Sperre der nächsten
+ * Lieferung, Meldung). Das Abo wird pausiert, der Kunde bekommt eine Mail, im Verlauf steht der
+ * Grund. Mandat bzw. Token bleiben unberührt (Regel 3). Idempotent: true = neu vermerkt.
+ */
+export async function chargebackCycle(
+  tx: Tx,
+  shopId: string,
+  input: Pick<ChargeRequest, "contractId" | "cycle"> & { reason: string; code: string | null },
+  now = new Date(),
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ cycle: billingCycles, contract: contracts })
+    .from(billingCycles)
+    .innerJoin(contracts, eq(contracts.id, billingCycles.contractId))
+    .where(
+      and(eq(billingCycles.contractId, input.contractId), eq(billingCycles.cycle, input.cycle)),
+    )
+    .for("update");
+  if (!row || row.cycle.chargedBackAt) return false;
+  const { cycle, contract } = row;
+  await tx
+    .update(billingCycles)
+    .set({ chargedBackAt: now, lastError: input.reason, updatedAt: now })
+    .where(
+      and(eq(billingCycles.contractId, cycle.contractId), eq(billingCycles.cycle, cycle.cycle)),
+    );
+  // Noch nicht abgebuchter nächster Zyklus fällt weg, das Abo ruht bis zur Klärung
+  await tx
+    .update(billingCycles)
+    .set({ status: "skipped", lastError: "Rücklastschrift", updatedAt: now })
+    .where(and(eq(billingCycles.contractId, contract.id), eq(billingCycles.status, "scheduled")));
+  if (contract.status === "active" || contract.status === "cancelled") {
+    await tx
+      .update(contracts)
+      .set({ status: "paused", pausedUntil: null, updatedAt: now })
+      .where(eq(contracts.id, contract.id));
+    if (contract.shopifyContractGid)
+      await enqueue(tx, shopId, CONTRACT_STATUS_JOB, { contractId: contract.id, action: "pause" });
+  }
+  await addEvent(tx, shopId, contract.id, "chargeback", {
+    cycle: cycle.cycle,
+    amount: cycle.amount,
+    reason: input.reason,
+    code: input.code,
+  });
+  await enqueueMail(tx, shopId, {
+    contractId: contract.id,
+    template: "subscription_chargeback",
+    key: `chargeback:${cycle.cycle}`,
+    recipient: contract.email,
+    data: { cycle: cycle.cycle, amount: cycle.amount, reason: input.reason },
+  });
+  return true;
 }

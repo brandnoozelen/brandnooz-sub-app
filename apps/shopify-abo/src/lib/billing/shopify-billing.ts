@@ -4,11 +4,15 @@ import {
   completeCycle,
   enqueueJob,
   failCycle,
+  getCycle,
   idempotencyKey,
   lockCharge,
+  markOrderSynced,
   markPrepaidSwitched,
   noteAttempt,
+  orderKey,
   parseIdempotencyKey,
+  parseOrderKey,
   skipCycle,
   type ChargeContext,
   type ChargeRequest,
@@ -17,6 +21,7 @@ import {
 } from "@bnz-abo/db";
 import type { AdminClient } from "../shopify/admin-api";
 import { INTERVAL } from "../plans/selling-plan";
+import { PAYMENT_METHOD_NAMES } from "./providers/credentials";
 
 /*
  * Abrechnung über Shopify (Weg A, Sprint A4). Je fälligem Zyklus ein Billing Attempt mit
@@ -184,6 +189,23 @@ const TAG = /* GraphQL */ `
   }
 `;
 
+/** Nächster Termin am Vertrag in Shopify (nach jeder bezahlten Lieferung) */
+export async function setNextBillingDate(admin: AdminClient, contractGid: string, date: Date) {
+  const r = await admin.graphql<{
+    subscriptionContractSetNextBillingDate: { userErrors: UserError[] };
+  }>(SET_NEXT_BILLING, { id: contractGid, date: date.toISOString() });
+  check(r.subscriptionContractSetNextBillingDate.userErrors, "Nächster Termin");
+}
+
+/** Tag `payment-ok` an die Bestellung – easyDHL druckt nur damit (idempotent) */
+export async function tagPaymentOk(admin: AdminClient, orderGid: string) {
+  const t = await admin.graphql<{ tagsAdd: { userErrors: UserError[] } }>(TAG, {
+    id: orderGid,
+    tags: [PAYMENT_OK_TAG],
+  });
+  check(t.tagsAdd.userErrors, "Tag payment-ok");
+}
+
 /**
  * Ergebnis eines Versuchs in die App übernehmen und Shopify nachziehen: bei Erfolg nächster
  * Termin am Vertrag und Tag `payment-ok` an der Bestellung (easyDHL druckt nur damit), bei
@@ -213,19 +235,9 @@ export async function applyOutcome(
       now,
     );
     if (!done) return { outcome: "success", note: "Zyklus unbekannt" };
-    if (done.nextBillingAt && done.shopifyContractGid) {
-      const r = await admin.graphql<{
-        subscriptionContractSetNextBillingDate: { userErrors: UserError[] };
-      }>(SET_NEXT_BILLING, { id: done.shopifyContractGid, date: done.nextBillingAt.toISOString() });
-      check(r.subscriptionContractSetNextBillingDate.userErrors, "Nächster Termin");
-    }
-    if (outcome.orderGid) {
-      const t = await admin.graphql<{ tagsAdd: { userErrors: UserError[] } }>(TAG, {
-        id: outcome.orderGid,
-        tags: [PAYMENT_OK_TAG],
-      });
-      check(t.tagsAdd.userErrors, "Tag payment-ok");
-    }
+    if (done.nextBillingAt && done.shopifyContractGid)
+      await setNextBillingDate(admin, done.shopifyContractGid, done.nextBillingAt);
+    if (outcome.orderGid) await tagPaymentOk(admin, outcome.orderGid);
     return {
       outcome: "success",
       result: done.status,
@@ -331,7 +343,15 @@ export async function syncAttempt(
   }>(ATTEMPT_QUERY, { id: attemptGid });
   if (!attempt) throw new Error(`Versuch ${attemptGid} nicht gefunden`);
   const request = parseIdempotencyKey(attempt.idempotencyKey);
-  if (!request) return { note: "Versuch stammt nicht von dieser App" };
+  if (!request) {
+    // Weg B: Bestellung zu einer Zahlung beim Anbieter
+    const order = parseOrderKey(attempt.idempotencyKey);
+    if (!order) return { note: "Versuch stammt nicht von dieser App" };
+    return {
+      ...order,
+      ...(await applyOrderAttempt(admin, tx, shopId, order, attempt, now)),
+    };
+  }
   return {
     contractId: request.contractId,
     cycle: request.cycle,
@@ -571,4 +591,152 @@ export async function sendPaymentUpdateEmail(
   }>(SEND_UPDATE, { id });
   check(r.customerPaymentMethodSendUpdateEmail.userErrors, "Update-Mail");
   return { sent: true };
+}
+
+const ORDER_STATE = /* GraphQL */ `
+  query AboOrderState($id: ID!) {
+    order(id: $id) {
+      displayFinancialStatus
+      totalOutstandingSet {
+        shopMoney {
+          amount
+        }
+      }
+    }
+  }
+`;
+
+const MANUAL_PAYMENT = /* GraphQL */ `
+  mutation AboManualPayment($id: ID!, $method: String!, $processedAt: DateTime) {
+    orderCreateManualPayment(id: $id, paymentMethodName: $method, processedAt: $processedAt) {
+      order {
+        id
+        displayFinancialStatus
+      }
+      userErrors {
+        code
+        message
+      }
+    }
+  }
+`;
+
+/**
+ * Weg B: Bestellung in Shopify für eine beim Anbieter bezahlte Lieferung anlegen (Konzept §2,
+ * Punkt 2): Billing Attempt mit SKIP_PAYMENT_AND_CREATE_UNPAID_ORDER, Schlüssel einer je Zyklus.
+ * Danach (sofort oder per Webhook) Zahlung eintragen und `payment-ok` setzen.
+ * Abo-App: Die Bestellung entsteht erst nach der Zahlung beim Anbieter, nicht davor –
+ * ENTSCHEIDUNGEN Nr. 24.
+ */
+export async function createProviderOrder(
+  admin: AdminClient,
+  tx: Tx,
+  shopId: string,
+  request: { contractId: string; cycle: number },
+  now = new Date(),
+): Promise<Record<string, unknown>> {
+  const ctx = await getCycle(tx, request);
+  if (!ctx) return { note: "Zyklus unbekannt" };
+  const { contract, cycle } = ctx;
+  if (cycle.status !== "paid") return { note: `Zyklus ist ${cycle.status}` };
+  if (cycle.orderSyncedAt)
+    return { note: "Bestellung schon angelegt", order: cycle.shopifyOrderGid };
+  if (!contract.shopifyContractGid) return { note: "Kein Vertrag in Shopify" };
+  if (cycle.shopifyOrderGid)
+    return finishProviderOrder(admin, tx, shopId, request, cycle.shopifyOrderGid, now);
+
+  if (needsPrepaidSwitch(ctx)) {
+    const details = await switchPrepaidToDelivery(admin, ctx);
+    await markPrepaidSwitched(tx, shopId, contract.id, now, details);
+  }
+  const r = await admin.graphql<{
+    subscriptionBillingAttemptCreate: {
+      subscriptionBillingAttempt: ShopifyAttempt | null;
+      userErrors: UserError[];
+    };
+  }>(ATTEMPT_CREATE, {
+    contractId: contract.shopifyContractGid,
+    input: {
+      idempotencyKey: orderKey(request),
+      originTime: cycle.dueAt.toISOString(),
+      paymentProcessingPolicy: "SKIP_PAYMENT_AND_CREATE_UNPAID_ORDER",
+    },
+  });
+  const created = r.subscriptionBillingAttemptCreate;
+  check(created.userErrors, "Bestellung in Shopify");
+  if (!created.subscriptionBillingAttempt) throw new Error("Bestellung in Shopify: kein Versuch");
+  await noteAttempt(tx, { ...request, attempt: 0 }, created.subscriptionBillingAttempt.id);
+  return applyOrderAttempt(admin, tx, shopId, request, created.subscriptionBillingAttempt, now);
+}
+
+async function applyOrderAttempt(
+  admin: AdminClient,
+  tx: Tx,
+  shopId: string,
+  request: { contractId: string; cycle: number },
+  attempt: ShopifyAttempt,
+  now: Date,
+): Promise<Record<string, unknown>> {
+  const outcome = interpretAttempt(attempt);
+  if (outcome.kind === "pending") return { order: "pending", attempt: attempt.id };
+  if (outcome.kind === "failed" || !outcome.orderGid)
+    // z. B. Bestand: Der Kunde hat bezahlt – nicht aufgeben, der Planer versucht es erneut
+    throw new Error(
+      `Bestellung in Shopify nicht angelegt: ${outcome.kind === "failed" ? outcome.reason : "ohne Bestellung"}`,
+    );
+  return finishProviderOrder(admin, tx, shopId, request, outcome.orderGid, now);
+}
+
+/** Zahlung an der Bestellung eintragen (nur wenn noch offen) und `payment-ok` setzen */
+export async function finishProviderOrder(
+  admin: AdminClient,
+  tx: Tx,
+  shopId: string,
+  request: { contractId: string; cycle: number },
+  orderGid: string,
+  now = new Date(),
+): Promise<Record<string, unknown>> {
+  const ctx = await getCycle(tx, request);
+  if (!ctx) return { note: "Zyklus unbekannt" };
+  if (ctx.cycle.orderSyncedAt) return { note: "Bestellung schon fertig", order: orderGid };
+  const provider = ctx.contract.billingProvider;
+  const method = provider === "shopify" ? "Shopify" : PAYMENT_METHOD_NAMES[provider];
+
+  const { order } = await admin.graphql<{
+    order: {
+      displayFinancialStatus: string | null;
+      totalOutstandingSet: { shopMoney: { amount: string } } | null;
+    } | null;
+  }>(ORDER_STATE, { id: orderGid });
+  if (!order) throw new Error(`Bestellung ${orderGid} nicht gefunden`);
+  const outstanding = Math.round(Number(order.totalOutstandingSet?.shopMoney.amount ?? "0") * 100);
+  const details: Record<string, unknown> = { method };
+  if (order.displayFinancialStatus !== "PAID" && outstanding > 0) {
+    // Ohne Betrag: trägt den offenen Betrag ein (Teilbeträge nur mit Plus)
+    const r = await admin.graphql<{
+      orderCreateManualPayment: { userErrors: UserError[] };
+    }>(MANUAL_PAYMENT, {
+      id: orderGid,
+      method,
+      processedAt: (ctx.cycle.paidAt ?? now).toISOString(),
+    });
+    check(r.orderCreateManualPayment.userErrors, "Zahlung eintragen");
+    details.recorded = outstanding;
+    // Abweichung zwischen Bestellung in Shopify und Abbuchung beim Anbieter: für den Abgleich (A10)
+    if (outstanding !== ctx.cycle.amount)
+      details.mismatch = { shopify: outstanding, charged: ctx.cycle.amount };
+  }
+  await tagPaymentOk(admin, orderGid);
+  // Nächster Termin am Vertrag (nach der Bestellung, wie bei Weg A); beendete Abos haben keinen
+  const { contract } = ctx;
+  if (
+    contract.nextBillingAt &&
+    contract.shopifyContractGid &&
+    (contract.status === "active" || contract.status === "cancelled")
+  ) {
+    await setNextBillingDate(admin, contract.shopifyContractGid, contract.nextBillingAt);
+    details.nextBillingAt = contract.nextBillingAt.toISOString();
+  }
+  await markOrderSynced(tx, shopId, request, orderGid, now, details);
+  return { order: orderGid, ...details };
 }

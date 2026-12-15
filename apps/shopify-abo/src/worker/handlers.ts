@@ -2,7 +2,10 @@ import {
   CHARGE_JOB,
   CONTRACT_STATUS_JOB,
   PAYMENT_UPDATE_JOB,
+  PROVIDER_EVENT_JOB,
+  PROVIDER_ORDER_JOB,
   enqueueJob,
+  getProviderAccount,
   eq,
   getContract,
   getPlan,
@@ -16,8 +19,12 @@ import {
   type ClaimedJob,
   type Tx,
 } from "@bnz-abo/db";
+import { applyProviderEvent, chargeProviderCycle } from "@/lib/billing/provider-billing";
+import { providerClient, ProviderError } from "@/lib/billing/providers";
+import { PROVIDER_NAMES } from "@/lib/billing/providers/credentials";
 import {
   chargeCycle,
+  createProviderOrder,
   sendPaymentUpdateEmail,
   setShopifyStatus,
   syncAttempt,
@@ -66,6 +73,23 @@ const statusPayload = z.object({
 });
 
 const contractPayload = z.object({ contractId: z.uuid() });
+
+const orderPayload = z.object({ contractId: z.uuid(), cycle: z.number().int().min(1) });
+
+const externalProvider = z.enum(["adyen", "gocardless", "paypal_direct"]);
+
+const eventPayload = z.object({
+  provider: externalProvider,
+  event: z.object({
+    id: z.string(),
+    type: z.string(),
+    kind: z.enum(["paid", "failed", "chargeback", "ignore"]),
+    paymentId: z.string().nullable(),
+    key: z.string().nullable(),
+    code: z.string().nullable(),
+    reason: z.string(),
+  }),
+});
 
 const CONTRACT_STATUS_QUERY = /* GraphQL */ `
   query AboContractStatus($id: ID!) {
@@ -220,16 +244,60 @@ async function handlePlanner(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
       ended: r.ended,
       charges: r.charges.length,
       stale: r.stale.length,
+      orders: r.orders,
       blocked: r.blocked,
     },
   };
 }
 
-/** Abbuchung eines Zyklus über einen Billing Attempt */
+/** Client beim Anbieter mit dem Zugang des Shops; fehlt er, wiederholt der Job später */
+async function providerFor(tx: Tx, shopId: string, kind: z.infer<typeof externalProvider>) {
+  const account = await getProviderAccount(tx, shopId, kind, keyring());
+  if (!account)
+    throw new ProviderError(
+      `Zugang für ${PROVIDER_NAMES[kind]} fehlt (Einstellungen → Zahlungsanbieter)`,
+    );
+  return providerClient(account);
+}
+
+/** Abbuchung eines Zyklus: Weg A über einen Billing Attempt, Weg B beim Anbieter */
 async function handleCharge(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   const request = chargePayload.parse(job.payload);
+  const contract = await getContract(tx, request.contractId);
+  if (!contract) return { result: { note: "Abo gelöscht" } };
   const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
-  return { result: await chargeCycle(admin, tx, job.shopId, request) };
+  if (contract.billingProvider === "shopify")
+    return { result: await chargeCycle(admin, tx, job.shopId, request) };
+  const kind = contract.billingProvider;
+  const provider = await providerFor(tx, job.shopId, kind);
+  return {
+    result: await chargeProviderCycle(
+      { admin, provider, providerKind: kind, keyring: keyring() },
+      tx,
+      job.shopId,
+      request,
+    ),
+  };
+}
+
+/** Weg B: Bestellung in Shopify zur Zahlung beim Anbieter */
+async function handleProviderOrder(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const request = orderPayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await createProviderOrder(admin, tx, job.shopId, request) };
+}
+
+/** Weg B: geprüftes Ereignis aus dem Webhook eines Anbieters */
+async function handleProviderEvent(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const { provider: kind, event } = eventPayload.parse(job.payload);
+  const provider = await providerFor(tx, job.shopId, kind);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return {
+    result: {
+      event: event.type,
+      ...(await applyProviderEvent({ admin, provider, providerKind: kind }, tx, job.shopId, event)),
+    },
+  };
 }
 
 /** Status in Shopify nachziehen (Pause nach Fehlschlag, Ende nach Kündigung, Fortsetzung) */
@@ -257,6 +325,8 @@ export const HANDLERS: Record<string, Handler> = {
   [CHARGE_JOB]: handleCharge,
   [CONTRACT_STATUS_JOB]: handleContractStatus,
   [PAYMENT_UPDATE_JOB]: handlePaymentUpdate,
+  [PROVIDER_ORDER_JOB]: handleProviderOrder,
+  [PROVIDER_EVENT_JOB]: handleProviderEvent,
   [WEBHOOK_JOB]: handleWebhook,
   [PLAN_SYNC_JOB]: handlePlanSync,
   [FIRST_ORDER_GIFT_JOB]: handleFirstOrderGift,

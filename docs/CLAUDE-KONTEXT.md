@@ -1,6 +1,6 @@
 # Gemeinsamer Claude-Kontext (Abo-App)
 
-Stand: 14.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
+Stand: 15.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
 
 Dieses Dokument ersetzt das lokale Auto-Gedächtnis von Claude Code, das nicht zwischen Rechnern
 geteilt wird. Verbindlich bleiben `CLAUDE.md` (harte Regeln) und `docs/ENTSCHEIDUNGEN.md`.
@@ -28,8 +28,17 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   Idempotenz-Schlüssel, Ergebnis-Webhooks, Wiederholungen/Pause, `payment-ok`, Update-Mail,
   Prepaid-Umstellung, Status aus Shopify, Mail-Ausgang (Tabelle `mails`, Versand offen).
   Entscheidungen 19–23. Abnahme-Simulation mit 1.000 Abos in `packages/db/src/renewals.db.test.ts`.
-  Gegen echtes Shopify noch ungetestet (Dev-Store fehlt).
-- **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist; A5 (Weg B: Adyen/GoCardless).
+  Gegen echtes Shopify noch ungetestet (Dev-Store fehlt). Branch `a4-abrechnung`, PR offen.
+- **A5 Fremdabrechnung** (15.12.2026, Rechner B, Branch `a5-fremdabrechnung` auf A4): Anbieter-Module
+  Adyen, GoCardless, PayPal direkt (`apps/shopify-abo/src/lib/billing/providers/`), Planer für Weg B
+  mit SEPA-Vorlauf, Bestellung in Shopify nach der Zahlung (`orderCreateManualPayment`,
+  `payment-ok`), Webhooks `/api/zahlung/<anbieter>/<shopId>`, Rücklastschrift → Pause,
+  Einstellungsseite „Zahlungsanbieter“ (Zugänge verschlüsselt). Entscheidungen 24–29. Abnahme ohne
+  Sandbox in `apps/shopify-abo/src/lib/billing/provider-billing.db.test.ts` (Antworten nachgebildet).
+  Der Durchlauf in den echten Sandboxen fehlt noch (Zugänge). Offen sind auch PayPal-Vereinbarung
+  über Orders v2, Adyen-Live-Präfix und SEPA-Token-Typ.
+- **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist; A6 Kundenportal.
+- DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: `customers/data_request` (A6); Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der
   Theme-Block im brandnooz-Theme funktioniert.
