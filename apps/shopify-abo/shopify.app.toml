@@ -35,16 +35,15 @@ api_version = "2026-10"
   topics = ["subscription_contracts/create"]
   uri = "/api/webhooks"
 
-  # Ab A4:
-  # [[webhooks.subscriptions]]
-  # topics = [
-  #   "subscription_contracts/update",
-  #   "subscription_billing_attempts/success",
-  #   "subscription_billing_attempts/failure",
-  #   "orders/create",
-  #   "orders/paid",
-  # ]
-  # uri = "/api/webhooks"
+  # A4: Ergebnisse der Abbuchung (die App fragt den Versuch selbst nach) und Status aus Shopify
+  [[webhooks.subscriptions]]
+  topics = [
+    "subscription_billing_attempts/success",
+    "subscription_billing_attempts/failure",
+    "subscription_billing_attempts/challenged",
+    "subscription_contracts/update",
+  ]
+  uri = "/api/webhooks"
 
 [app_proxy]
 url = "https://APP_DOMAIN/proxy"

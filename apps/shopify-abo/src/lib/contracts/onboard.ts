@@ -8,6 +8,7 @@ import {
 } from "@bnz-abo/core";
 import {
   createContract,
+  enqueueMail,
   getContractByShopifyGid,
   getPlanByShopifyPlanGid,
   getShopSettings,
@@ -26,7 +27,7 @@ import { attribute, PROPERTY, type Attributes } from "./properties";
  * Abschluss im Checkout (Webhook subscription_contracts/create, Konzept §5 und Sprint A3): Vertrag
  * aus Shopify lesen, in der App anlegen, ersten Abbuchungstermin aus Startausgabe und Welpenschutz
  * berechnen und in Shopify setzen. Shopify bucht nie selbst ab – die Abbuchung stößt die App an
- * (A4), deshalb ist nach dem Abschluss genau dieser eine Termin maßgeblich.
+ * (A4, lib/billing), deshalb ist nach dem Abschluss genau dieser eine Termin maßgeblich.
  */
 
 export interface ShopifyContract {
@@ -312,6 +313,33 @@ export async function onboardContract(
     { ...prepared.contract, actor: "system" },
     keyring,
   );
+
+  // Willkommen (A3 → A4 verschoben) und Geschenkmail; verschickt werden sie, sobald der
+  // Versandweg feststeht (SMTP oder Klaviyo). Die Mail an den Beschenkten nennt keine Preise.
+  const email = prepared.contract.email.trim().toLowerCase();
+  if (email) {
+    await enqueueMail(tx, shopId, {
+      contractId: id,
+      template: "subscription_welcome",
+      key: "welcome",
+      recipient: email,
+      data: {
+        number,
+        nextBillingAt: next?.toISOString() ?? null,
+        edition: prepared.contract.startEdition ?? null,
+      },
+    });
+  }
+  const recipient = prepared.contract.giftInfo?.recipientEmail?.trim().toLowerCase();
+  if (recipient) {
+    await enqueueMail(tx, shopId, {
+      contractId: id,
+      template: "subscription_gift",
+      key: "gift",
+      recipient,
+      data: { number },
+    });
+  }
 
   const gift =
     plan.gift && plan.gift.delivery === 1 && shopify.originOrder

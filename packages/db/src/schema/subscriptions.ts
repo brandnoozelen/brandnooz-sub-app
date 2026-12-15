@@ -260,6 +260,8 @@ export const contracts = pgTable(
     retentionDiscount: jsonb().$type<RetentionDiscount>(),
     /** Prepaid: Lieferungen bis einschließlich dieser sind bezahlt; null ohne Prepaid */
     prepaidThrough: integer(),
+    /** Prepaid „weiter monatlich“: Vertrag in Shopify auf Abrechnung je Lieferung umgestellt (A4) */
+    prepaidSwitchedAt: timestamp({ withTimezone: true }),
     giftInfo: jsonb().$type<GiftInfo>(),
     /** Gewählte Startausgabe „JJJJ-MM“ (Produkt-Block); null = ohne Ausgaben-Wahl */
     startEdition: text(),
@@ -428,5 +430,41 @@ export const cancellations = pgTable(
       "cancellations_decision",
       sql`${t.decision} is null or ${t.decision} in ('accepted', 'rejected')`,
     ),
+  ],
+);
+
+/**
+ * Abo-Mails (Ausgang). Der Planer und die Webhooks legen sie hier ab; verschickt werden sie, sobald
+ * der Versandweg feststeht (SMTP oder Klaviyo, Konzept §10.7). `key` macht jede Mail einmalig, z. B.
+ * „reminder:<cycle>“ – ein zweiter Planer-Lauf legt dieselbe Mail nicht noch einmal an.
+ *
+ * pending = wartet auf Versand; sent = verschickt; skipped = nicht mehr sinnvoll (zu alt, Abo weg)
+ */
+export const mails = pgTable(
+  "mails",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: shopId(),
+    contractId: uuid().notNull(),
+    /** Vorlage aus abo-core MAIL_TEMPLATES, z. B. subscription_reminder */
+    template: text().notNull(),
+    key: text().notNull(),
+    /** Empfänger beim Anlegen (Geschenk: die beschenkte Person) */
+    recipient: text().notNull(),
+    data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    status: text().notNull().default("pending"),
+    error: text(),
+    createdAt: createdAt(),
+    sentAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.contractId, t.shopId],
+      foreignColumns: [contracts.id, contracts.shopId],
+      name: "mails_contract_same_shop",
+    }).onDelete("cascade"),
+    uniqueIndex().on(t.contractId, t.key),
+    index().on(t.status, t.createdAt),
+    check("mails_status", sql`${t.status} in ('pending', 'sent', 'skipped')`),
   ],
 );

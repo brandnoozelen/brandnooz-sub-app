@@ -1,7 +1,13 @@
 import {
+  CHARGE_JOB,
+  CONTRACT_STATUS_JOB,
+  PAYMENT_UPDATE_JOB,
   enqueueJob,
   eq,
+  getContract,
   getPlan,
+  mirrorShopifyStatus,
+  planRenewals,
   listPlanProducts,
   markPlanSynced,
   planTerms,
@@ -10,6 +16,13 @@ import {
   type ClaimedJob,
   type Tx,
 } from "@bnz-abo/db";
+import {
+  chargeCycle,
+  sendPaymentUpdateEmail,
+  setShopifyStatus,
+  syncAttempt,
+} from "@/lib/billing/shopify-billing";
+import { PLANNER_JOB } from "@/lib/billing/jobs";
 import { FIRST_ORDER_GIFT_JOB, addFirstOrderGift } from "@/lib/contracts/first-order-gift";
 import { onboardContract } from "@/lib/contracts/onboard";
 import { keyring } from "@/lib/db";
@@ -37,6 +50,32 @@ const contractBody = z.object({
   admin_graphql_api_id: z.string().startsWith("gid://shopify/SubscriptionContract/"),
 });
 
+const attemptBody = z.object({
+  admin_graphql_api_id: z.string().startsWith("gid://shopify/SubscriptionBillingAttempt/"),
+});
+
+const chargePayload = z.object({
+  contractId: z.uuid(),
+  cycle: z.number().int().min(1),
+  attempt: z.number().int().min(1),
+});
+
+const statusPayload = z.object({
+  contractId: z.uuid(),
+  action: z.enum(["pause", "fail", "cancel", "activate"]),
+});
+
+const contractPayload = z.object({ contractId: z.uuid() });
+
+const CONTRACT_STATUS_QUERY = /* GraphQL */ `
+  query AboContractStatus($id: ID!) {
+    subscriptionContract(id: $id) {
+      status
+      nextBillingDate
+    }
+  }
+`;
+
 const giftPayload = z.object({
   orderGid: z.string().startsWith("gid://shopify/Order/"),
   variantId: z.string().startsWith("gid://shopify/ProductVariant/"),
@@ -59,8 +98,8 @@ export interface HandlerResult {
 export type Handler = (job: ClaimedJob, tx: Tx) => Promise<HandlerResult>;
 
 /**
- * Webhooks nach Thema. A1: Pflicht-Webhooks (DSGVO). Die Abo-Themen (subscription_contracts/*,
- * subscription_billing_attempts/*, orders/*) bekommen ab A4 ihre Handler.
+ * Webhooks nach Thema: Pflicht-Webhooks (DSGVO), Abschluss (A3), Ergebnisse der Abbuchung und
+ * Statusänderungen in Shopify (A4).
  */
 async function handleWebhook(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
   const topic = String(job.payload.topic ?? "");
@@ -96,6 +135,29 @@ async function handleWebhook(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
         });
       }
       return { result: { ...result }, clearPayload: true };
+    }
+    case "subscription_billing_attempts/success":
+    case "subscription_billing_attempts/failure":
+    case "subscription_billing_attempts/challenged": {
+      // Ergebnis nicht aus dem Body lesen, sondern beim Versuch nachfragen – derselbe Weg wie die
+      // Nachfrage des Planers, und unabhängig vom Format des Webhooks.
+      const { admin_graphql_api_id: gid } = attemptBody.parse(job.payload.body);
+      const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+      return { result: await syncAttempt(admin, tx, job.shopId, gid), clearPayload: true };
+    }
+    case "subscription_contracts/update": {
+      const { admin_graphql_api_id: gid } = contractBody.parse(job.payload.body);
+      const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+      const { subscriptionContract: c } = await admin.graphql<{
+        subscriptionContract: { status: string; nextBillingDate: string | null } | null;
+      }>(CONTRACT_STATUS_QUERY, { id: gid });
+      if (!c) return { result: { note: "Vertrag nicht gefunden" }, clearPayload: true };
+      const change = await mirrorShopifyStatus(tx, job.shopId, {
+        contractGid: gid,
+        status: c.status,
+        nextBillingDate: c.nextBillingDate,
+      });
+      return { result: { status: c.status, change }, clearPayload: true };
     }
     default:
       return { result: { note: `noch kein Handler für ${topic}` }, clearPayload: true };
@@ -148,7 +210,53 @@ async function handleStorefrontConfig(job: ClaimedJob, tx: Tx): Promise<HandlerR
   return { result: { editions: config.editions.length, plans: Object.keys(config.plans).length } };
 }
 
+/** Planer der Abrechnung (stündlich je Shop, Konzept §6) */
+async function handlePlanner(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const r = await planRenewals(tx, job.shopId);
+  return {
+    result: {
+      created: r.created,
+      reminders: r.reminders,
+      ended: r.ended,
+      charges: r.charges.length,
+      stale: r.stale.length,
+      blocked: r.blocked,
+    },
+  };
+}
+
+/** Abbuchung eines Zyklus über einen Billing Attempt */
+async function handleCharge(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const request = chargePayload.parse(job.payload);
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await chargeCycle(admin, tx, job.shopId, request) };
+}
+
+/** Status in Shopify nachziehen (Pause nach Fehlschlag, Ende nach Kündigung, Fortsetzung) */
+async function handleContractStatus(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const { contractId, action } = statusPayload.parse(job.payload);
+  const contract = await getContract(tx, contractId);
+  if (!contract?.shopifyContractGid) return { result: { note: "Kein Vertrag in Shopify" } };
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return {
+    result: { action, ...(await setShopifyStatus(admin, contract.shopifyContractGid, action)) },
+  };
+}
+
+/** Update-Mail „Zahlungsart aktualisieren“ von Shopify */
+async function handlePaymentUpdate(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const { contractId } = contractPayload.parse(job.payload);
+  const contract = await getContract(tx, contractId);
+  if (!contract?.shopifyContractGid) return { result: { note: "Kein Vertrag in Shopify" } };
+  const admin = await offlineAdmin(await shopDomain(tx, job.shopId));
+  return { result: await sendPaymentUpdateEmail(admin, contract.shopifyContractGid) };
+}
+
 export const HANDLERS: Record<string, Handler> = {
+  [PLANNER_JOB]: handlePlanner,
+  [CHARGE_JOB]: handleCharge,
+  [CONTRACT_STATUS_JOB]: handleContractStatus,
+  [PAYMENT_UPDATE_JOB]: handlePaymentUpdate,
   [WEBHOOK_JOB]: handleWebhook,
   [PLAN_SYNC_JOB]: handlePlanSync,
   [FIRST_ORDER_GIFT_JOB]: handleFirstOrderGift,

@@ -88,3 +88,18 @@ export async function failJob(
     .where(eq(jobs.id, job.id));
   return "retry";
 }
+
+/**
+ * Wiederkehrenden Job für alle installierten Shops einreihen (SECURITY DEFINER enqueue_shop_jobs,
+ * Migration 0007). Höchstens einer je Shop wartet; der nächste frühestens nach `everyMinutes`.
+ */
+export async function enqueueShopJobs(
+  db: Database,
+  type: string,
+  everyMinutes: number,
+): Promise<number> {
+  const rows = await db.execute<{ n: number }>(
+    sql`select enqueue_shop_jobs(${type}, make_interval(mins => ${everyMinutes})) as n`,
+  );
+  return rows[0]?.n ?? 0;
+}

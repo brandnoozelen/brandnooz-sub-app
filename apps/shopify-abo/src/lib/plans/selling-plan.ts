@@ -11,7 +11,7 @@ import { describeInterval, type Discount, type PlanTerms } from "@bnz-abo/core";
  * Prüfen im Entwicklungsshop (A2-Abnahme): Felder gegen die Admin-API 2026-10.
  */
 
-const INTERVAL = { day: "DAY", week: "WEEK", month: "MONTH", year: "YEAR" } as const;
+export const INTERVAL = { day: "DAY", week: "WEEK", month: "MONTH", year: "YEAR" } as const;
 
 type Adjustment =
   | { adjustmentType: "PERCENTAGE"; adjustmentValue: { percentage: number } }

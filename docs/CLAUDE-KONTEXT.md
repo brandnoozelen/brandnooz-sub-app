@@ -1,6 +1,6 @@
 # Gemeinsamer Claude-Kontext (Abo-App)
 
-Stand: 11.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
+Stand: 14.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
 
 Dieses Dokument ersetzt das lokale Auto-Gedächtnis von Claude Code, das nicht zwischen Rechnern
 geteilt wird. Verbindlich bleiben `CLAUDE.md` (harte Regeln) und `docs/ENTSCHEIDUNGEN.md`.
@@ -15,14 +15,21 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
 - Alle Antworten, Berichte und Dokumente **auf Deutsch**.
 - `shopify app dev` läuft nur auf einem Rechner (Rechner B), sonst überschreiben sich die App-URLs.
 - PRs und Commits mit Label/Hinweis `Rechner B`.
+- Lokale Datenbank auf Rechner B: Docker-Container `abo-db` (Postgres 18, Port 5432, Volume
+  `abo-db-data`), weil dort kein Homebrew-Postgres installiert ist. Rollen und Datenbanken mit
+  `scripts/db-local-setup.sh`, mit `psql` als `docker exec -i abo-db psql -U postgres`.
 
 ## Stand der Sprints
 
 - **A1–A3 fertig** und auf `main` (letzter Commit 2efc323, 11.12.2026): Grundgerüst, Datenmodell
   für Pläne und Verträge, Plan-Editor, Sync nach Shopify, Ausgaben, erster Termin mit Welpenschutz,
   Vertragsanlage, Produkt-Block.
-- **Als Nächstes A4:** Abrechnung über Shopify (Planer für den 21., Wiederholungen bei Fehlschlag,
-  Prepaid-Ende) und die aus A3 verschobene Willkommens-Mail.
+- **A4 Abrechnung über Shopify** (14.12.2026, Rechner B): Planer, Abbuchung je Vertrag mit
+  Idempotenz-Schlüssel, Ergebnis-Webhooks, Wiederholungen/Pause, `payment-ok`, Update-Mail,
+  Prepaid-Umstellung, Status aus Shopify, Mail-Ausgang (Tabelle `mails`, Versand offen).
+  Entscheidungen 19–23. Abnahme-Simulation mit 1.000 Abos in `packages/db/src/renewals.db.test.ts`.
+  Gegen echtes Shopify noch ungetestet (Dev-Store fehlt).
+- **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist; A5 (Weg B: Adyen/GoCardless).
 - Später: `customers/data_request` (A6); Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der
   Theme-Block im brandnooz-Theme funktioniert.

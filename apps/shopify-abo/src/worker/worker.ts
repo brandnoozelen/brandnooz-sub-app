@@ -3,11 +3,34 @@
  * Abo-App: läuft im eigenen Container (RUN_WORKER=1), Handler im Shop-Kontext, Wiederholung mit
  * Abstand über failJob statt sofort „failed“.
  */
-import { claimJob, completeJob, failJob, withShop, type ClaimedJob } from "@bnz-abo/db";
+import {
+  claimJob,
+  completeJob,
+  enqueueShopJobs,
+  failJob,
+  withShop,
+  type ClaimedJob,
+} from "@bnz-abo/db";
+import { PLANNER_EVERY_MINUTES, PLANNER_JOB } from "@/lib/billing/jobs";
 import { db } from "@/lib/db";
 import { HANDLERS } from "./handlers";
 
 const IDLE_MS = 2_000;
+/** So oft prüft der Worker, ob ein Shop einen neuen Planer-Lauf braucht */
+const SCHEDULE_MS = 5 * 60_000;
+let lastSchedule = 0;
+
+/** Planer je Shop einreihen – die Datenbank sorgt dafür, dass höchstens einer wartet. */
+async function schedule(): Promise<void> {
+  if (Date.now() - lastSchedule < SCHEDULE_MS) return;
+  lastSchedule = Date.now();
+  try {
+    const n = await enqueueShopJobs(db(), PLANNER_JOB, PLANNER_EVERY_MINUTES);
+    if (n > 0) console.log(`[worker] Planer für ${n} Shop(s) eingereiht`);
+  } catch (error) {
+    console.error("[worker] Planer einreihen:", error instanceof Error ? error.message : error);
+  }
+}
 
 async function handle(job: ClaimedJob): Promise<void> {
   const handler = HANDLERS[job.type];
@@ -28,6 +51,7 @@ async function handle(job: ClaimedJob): Promise<void> {
 
 async function loop(): Promise<never> {
   for (;;) {
+    await schedule();
     let job: ClaimedJob | null = null;
     try {
       job = await claimJob(db(), Object.keys(HANDLERS));
