@@ -7,4 +7,6 @@ description = "Lokale Entwicklungs- und Testwerte"
 regexes = [
   '''abo_owner:abo_owner''',
   '''abo_app:abo_app''',
+  # Öffentlicher Beispiel-HMAC-Schlüssel aus der Adyen-Doku (Webhook-Signatur), nur in Tests
+  '''44782DEF547AAA06C910C43932B1EB0C71FC68D9D0C057550C48EC2ACF6BA056''',
 ]

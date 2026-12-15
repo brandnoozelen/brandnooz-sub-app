@@ -9,6 +9,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/.next/**",
       "**/coverage/**",
+      "**/.shopify/**",
       "**/drizzle/**",
       "**/next-env.d.ts",
     ],
