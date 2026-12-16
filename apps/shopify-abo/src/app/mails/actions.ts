@@ -1,7 +1,8 @@
 "use server";
 
 import { checkMailTemplate, isMailTemplateKey, MAIL_TEMPLATE_LIMITS } from "@bnz-abo/core";
-import { saveMailTemplateText, withShop } from "@bnz-abo/db";
+import { retryMail, saveMailTemplateText, withShop } from "@bnz-abo/db";
+import { z } from "zod";
 import { authAction, field, type ActionResult } from "@/lib/action-auth";
 import { db } from "@/lib/db";
 
@@ -30,4 +31,16 @@ export async function saveMailTemplateAction(formData: FormData): Promise<Action
   if (problem) return { ok: false, message: problem };
   await withShop(db(), ctx.shopId, (tx) => saveMailTemplateText(tx, ctx.shopId, key, text));
   return { ok: true, message: "Vorlage gespeichert." };
+}
+
+/** Endgültig fehlgeschlagene Mail erneut in den Versand geben */
+export async function retryMailAction(formData: FormData): Promise<ActionResult> {
+  const ctx = await authAction(formData);
+  if ("ok" in ctx) return ctx;
+  const id = z.uuid().safeParse(field(formData)("id"));
+  if (!id.success) return { ok: false, message: "Unbekannte Mail." };
+  const done = await withShop(db(), ctx.shopId, (tx) => retryMail(tx, id.data));
+  return done
+    ? { ok: true, message: "Mail wird erneut verschickt." }
+    : { ok: false, message: "Die Mail ist nicht (mehr) fehlgeschlagen." };
 }

@@ -477,6 +477,10 @@ export const mails = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     status: text().notNull().default("pending"),
     error: text(),
+    /** Fehlgeschlagene Versandversuche (SMTP); nach MAX_MAIL_ATTEMPTS Status „failed“ */
+    attempts: integer().notNull().default(0),
+    /** Nächster Versuch nach einem Fehler; null = sofort */
+    nextAttemptAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     sentAt: timestamp({ withTimezone: true }),
   },
@@ -491,6 +495,6 @@ export const mails = pgTable(
       .on(t.shopId, t.key)
       .where(sql`${t.contractId} is null`),
     index().on(t.status, t.createdAt),
-    check("mails_status", sql`${t.status} in ('pending', 'sent', 'skipped')`),
+    check("mails_status", sql`${t.status} in ('pending', 'sent', 'skipped', 'failed')`),
   ],
 );

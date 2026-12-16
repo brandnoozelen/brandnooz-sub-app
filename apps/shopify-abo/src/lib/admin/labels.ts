@@ -35,6 +35,7 @@ export const MAIL_STATUS_LABEL: Record<string, [string, Tone]> = {
   pending: ["Wartet auf Versand", "warning"],
   sent: ["Verschickt", "success"],
   skipped: ["Nicht verschickt", "neutral"],
+  failed: ["Versand fehlgeschlagen", "critical"],
 };
 
 export const ACTOR_LABEL: Record<string, string> = {

@@ -13,6 +13,13 @@ const schema = z.object({
   RUN_WORKER: z.enum(["0", "1"]).default("0"),
   /** Parallele Job-Schleifen im Worker (A10: 8.000 Abbuchungen am 21.) */
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+  /** Mail-Versand (Entscheidung 55): ohne SMTP_HOST bleiben Mails im Ausgang „pending“ */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().min(1).default("brandnooz <info@brandnooz.de>"),
+  MAIL_REPLY_TO: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -21,6 +28,9 @@ let cached: Env | undefined;
 
 /** Erst beim ersten Gebrauch prüfen – beim Bauen des Images sind die Werte noch nicht gesetzt. */
 export function env(): Env {
-  cached ??= schema.parse(process.env);
+  // Leere Werte (z. B. `SMTP_HOST=` aus compose) gelten als nicht gesetzt
+  cached ??= schema.parse(
+    Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== "")),
+  );
   return cached;
 }

@@ -90,10 +90,14 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81), dort keine neuen anlegen.
   Planer in Blöcken zu 1.000, `WORKER_CONCURRENCY`. Doku `docs/betrieb/LASTTEST.md`,
   `docs/betrieb/RUNBOOK-STICHTAG.md`. Entscheidungen 49–52. Offen: Messung Shopify-Limits und
   Webhook-Spitze am Entwicklungsshop, Betreuung erster echter 21.
-- **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist (der Anmeldelink braucht ihn,
-  Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`; Cool-Codes;
-  Mail „Abo umgezogen“; interne Mails `cancellation_notification`, `customer_data_request`,
-  `reconcile_alert` ohne Vorlage); Entwicklungsshop + `shopify app dev` (BSAS-19), dann Echttest.
+- **Mail-Versand per SMTP** (16.12.2026, Rechner B, Entscheidung 55): Renderer
+  `apps/shopify-abo/src/lib/mail/render.ts` (17 Mails, eigene Texte, Überspringen veralteter Mails),
+  Ausgang `lib/mail/outbox.ts` (Job `mail_send`, Wiederholung mit Abstand, „failed“ im Admin erneut
+  anstoßbar), SMTP `lib/mail/smtp.ts` (aus wawisys), Migration 0023. Ohne `SMTP_HOST` bleiben Mails
+  „pending“. **Offen:** SMTP-Dienst wählen (Absender `info@brandnooz.de`), SPF/DKIM für brandnooz.de, Zugang in
+  `/opt/shopify-abo/.env` eintragen; Klaviyo-Ereignisse später.
+- **Als Nächstes:** SMTP-Zugang auf dem Server, dann Echttest der Mails mit dem Test-Abo; Abbuchung
+  am 28.12. prüfen.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: Pläne lassen sich noch nicht löschen.
 - **Go-live im Shop brandnooz-de** (15./16.12.2026, Rechner B): App installiert (kein Dev-Store,
@@ -115,7 +119,7 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81), dort keine neuen anlegen.
 - Zugriff auf die Subscription-APIs beantragen (PPM BR-34) und 9 Fragen an Shopify (BR-35)
 - Hetzner Storage Box für Backup-Kopien
 - Welpenschutz: Variante a oder b, Bundesland
-- Mails über SMTP oder Klaviyo (betrifft Willkommen, Erinnerung, Mahnung)
+- SMTP-Dienst für die Mails (Entscheidung 55: SMTP, Klaviyo später; Absender `info@brandnooz.de`), SPF/DKIM
 - Modus der Kundenkonten
 - Zugänge zu Adyen, GoCardless, PayPal
 

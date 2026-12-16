@@ -15,10 +15,12 @@ import { adminFromSearchParams, type AdminSearchParams } from "@/lib/admin-page"
 import { MAIL_STATUS_LABEL, dateTime } from "@/lib/admin/labels";
 import { db } from "@/lib/db";
 import { SessionBounce } from "../session-bounce";
-import { MailTemplateForm } from "./forms";
+import { smtpConfigured } from "@/lib/mail/smtp";
+import { MailTemplateForm, RetryMailButton } from "./forms";
 
 /** Mails, die die Abo-App tatsächlich verschickt (an Kunden) */
 const USED: MailTemplateKey[] = [
+  "subscription_welcome",
   "subscription_reminder",
   "subscription_payment_failed",
   "subscription_chargeback",
@@ -45,8 +47,8 @@ const templateLabel = (key: string) =>
   key in MAIL_TEMPLATES ? MAIL_TEMPLATES[key as MailTemplateKey].label : (INTERNAL[key] ?? key);
 
 /**
- * Mails (A7): Ausgang mit Status und eigene Texte je Vorlage. Verschickt wird, sobald der
- * Versandweg (SMTP oder Klaviyo) feststeht – bis dahin bleiben neue Mails „wartet auf Versand“.
+ * Mails (A7): Ausgang mit Status und eigene Texte je Vorlage. Verschickt wird per SMTP
+ * (Entscheidung 55); ohne SMTP-Zugang bleiben neue Mails „wartet auf Versand“.
  */
 export default async function MailsPage({ searchParams }: { searchParams: AdminSearchParams }) {
   const ctx = await adminFromSearchParams(searchParams);
@@ -65,10 +67,17 @@ export default async function MailsPage({ searchParams }: { searchParams: AdminS
     <s-page heading="Mails">
       <s-section heading="Ausgang">
         <s-stack gap="small-200">
-          <s-banner tone="info">
-            Der Versand (SMTP oder Klaviyo) ist noch nicht angebunden. Mails werden gesammelt und
-            gehen raus, sobald er steht.
-          </s-banner>
+          {smtpConfigured() ? (
+            <s-banner tone="info">
+              Mails gehen per SMTP raus, meist innerhalb einer Minute. Schlägt der Versand fehl,
+              versucht die App es bis zu fünfmal mit wachsendem Abstand.
+            </s-banner>
+          ) : (
+            <s-banner tone="warning">
+              Es ist noch kein SMTP-Zugang eingetragen. Mails werden gesammelt und gehen raus,
+              sobald er auf dem Server eingerichtet ist (veraltete werden dann übersprungen).
+            </s-banner>
+          )}
           <s-stack direction="inline" gap="small-200">
             <s-button href="/mails" variant="tertiary">
               Alle
@@ -112,6 +121,7 @@ export default async function MailsPage({ searchParams }: { searchParams: AdminS
                       <s-table-cell>
                         <s-badge tone={tone}>{label}</s-badge>
                         {mail.error ? ` ${mail.error}` : ""}
+                        {mail.status === "failed" ? <RetryMailButton id={mail.id} /> : null}
                       </s-table-cell>
                     </s-table-row>
                   );

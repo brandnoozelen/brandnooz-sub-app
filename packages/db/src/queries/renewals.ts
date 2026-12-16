@@ -27,6 +27,7 @@ import {
   mails,
 } from "../schema/index.js";
 import { getShopSettings } from "./editions.js";
+import { ensureMailSendJob } from "./mail-outbox.js";
 import type { Contract } from "./contracts.js";
 
 /** Abbuchung eines Zyklus über Shopify (Payload ChargeRequest) */
@@ -97,13 +98,17 @@ export interface NewMail {
   data?: Record<string, unknown>;
 }
 
-/** Mail in den Ausgang legen – dieselbe (Abo, key) nur einmal. true = neu angelegt. */
+/**
+ * Mail in den Ausgang legen – dieselbe (Abo, key) nur einmal. true = neu angelegt. Eine neue Mail
+ * stößt den Versand-Job des Shops an (läuft nach dem Commit; ohne SMTP bleibt sie „pending“).
+ */
 export async function enqueueMail(tx: Tx, shopId: string, mail: NewMail): Promise<boolean> {
   const rows = await tx
     .insert(mails)
     .values({ shopId, ...mail, data: mail.data ?? {} })
     .onConflictDoNothing()
     .returning({ id: mails.id });
+  if (rows.length > 0) await ensureMailSendJob(tx, shopId);
   return rows.length > 0;
 }
 

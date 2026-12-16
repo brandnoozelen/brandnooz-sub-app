@@ -42,6 +42,8 @@ Lesezugriff auf das private Image: Der Deploy-Job meldet den Server bei jedem La
 
 Start: `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d"`. Prüfen: `https://<APP_DOMAIN>/api/health` → `{"ok":true}`.
 
+Mail-Versand (Entscheidung 55): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` und optional `MAIL_REPLY_TO` in `/opt/shopify-abo/.env` eintragen, dann `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d app worker"`. Der Worker meldet beim Start im Log `[mail] SMTP ok` oder den Fehler. Ohne `SMTP_HOST` bleiben Mails im Ausgang. Für die Absenderdomain SPF und DKIM des SMTP-Dienstes im DNS eintragen.
+
 `ENCRYPTION_KEYS` aus `.env` zusätzlich im Passwortmanager sichern. Ohne diesen Schlüssel sind die gespeicherten Shopify-Tokens nach einer Wiederherstellung nicht mehr lesbar (nach einer Neuinstallation holt die App sie erneut).
 
 ## 5. Automatisches Deploy (GitHub Actions)

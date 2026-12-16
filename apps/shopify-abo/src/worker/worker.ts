@@ -8,12 +8,14 @@ import {
   completeJob,
   enqueueShopJobs,
   failJob,
+  MAIL_SEND_JOB,
   withShop,
   type ClaimedJob,
 } from "@bnz-abo/db";
 import { PLANNER_EVERY_MINUTES, PLANNER_JOB } from "@/lib/billing/jobs";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { checkSmtp, smtpConfigured } from "@/lib/mail/smtp";
 import {
   RECONCILE_EVERY_MINUTES,
   RECONCILE_HOUR,
@@ -26,6 +28,8 @@ const IDLE_MS = 2_000;
 /** So oft prüft der Worker, ob ein Shop einen neuen Planer-Lauf braucht */
 const SCHEDULE_MS = 5 * 60_000;
 let lastSchedule = 0;
+/** Neue Mails stoßen ihren Versand selbst an; dieser Durchlauf holt nur Liegengebliebenes */
+const MAIL_SWEEP_MINUTES = 10;
 
 /** Planer je Shop einreihen – die Datenbank sorgt dafür, dass höchstens einer wartet. */
 async function schedule(): Promise<void> {
@@ -34,6 +38,8 @@ async function schedule(): Promise<void> {
   try {
     const n = await enqueueShopJobs(db(), PLANNER_JOB, PLANNER_EVERY_MINUTES);
     if (n > 0) console.log(`[worker] Planer für ${n} Shop(s) eingereiht`);
+    // Ausgang: Wiederholungen nach SMTP-Fehlern und Mails von vor der Einrichtung (Entscheidung 55)
+    if (smtpConfigured()) await enqueueShopJobs(db(), MAIL_SEND_JOB, MAIL_SWEEP_MINUTES);
     // Abgleich einmal am Morgen (A10); vor RECONCILE_HOUR nicht, danach höchstens alle 20 h
     if (berlinHour(new Date()) >= RECONCILE_HOUR) {
       const r = await enqueueShopJobs(db(), RECONCILE_JOB, RECONCILE_EVERY_MINUTES);
@@ -87,5 +93,6 @@ export function startWorker(): void {
   state.aboWorker = true;
   const n = env().WORKER_CONCURRENCY;
   console.log(`[worker] gestartet (${n} parallel)`);
+  void checkSmtp();
   for (let i = 0; i < n; i++) void loop();
 }

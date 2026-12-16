@@ -1234,7 +1234,7 @@ export async function adminMetrics(
 
 /* ---- Mails ---- */
 
-export const MAIL_STATUSES = ["pending", "sent", "skipped"] as const;
+export const MAIL_STATUSES = ["pending", "sent", "skipped", "failed"] as const;
 
 /** Mail-Ausgang, neueste zuerst */
 export async function listOutbox(

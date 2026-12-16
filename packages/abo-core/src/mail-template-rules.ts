@@ -11,9 +11,10 @@
  */
 
 export const MAIL_TEMPLATES = {
+  // Abo-App: Willkommen nach dem Abschluss im Checkout (statt nach dem Anlegen im Admin)
   subscription_welcome: {
-    label: "Willkommen (Abo von Hand angelegt)",
-    when: "Nachdem du ein Abo im Admin angelegt hast – mit Link zum Hinterlegen der Zahlungsart.",
+    label: "Willkommen",
+    when: "Direkt nach dem Abschluss eines Abos im Checkout – mit dem Termin der nächsten Abbuchung.",
   },
   // Abo-App: Umzug aus der Altplattform (A9) – Zahlungsart bleibt, Mail bei der Aktivierung der Kohorte
   subscription_migrated: {

@@ -162,6 +162,13 @@
       "when": 1797407608053,
       "tag": "0022_shop_token_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797431365942,
+      "tag": "0023_mail_send",
+      "breakpoints": true
     }
   ]
 }

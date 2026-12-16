@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionForm } from "../use-action-form";
-import { saveMailTemplateAction } from "./actions";
+import { retryMailAction, saveMailTemplateAction } from "./actions";
 
 export interface MailTemplateView {
   key: string;
@@ -33,6 +33,19 @@ export function MailTemplateForm({ view }: { view: MailTemplateView }) {
           </s-button>
         </s-stack>
       </s-stack>
+    </form>
+  );
+}
+
+/** Fehlgeschlagene Mail erneut versuchen */
+export function RetryMailButton({ id }: { id: string }) {
+  const { onSubmit, pending } = useActionForm(retryMailAction);
+  return (
+    <form onSubmit={onSubmit}>
+      <input type="hidden" name="id" value={id} />
+      <s-button type="submit" variant="tertiary" loading={pending || undefined}>
+        Erneut versuchen
+      </s-button>
     </form>
   );
 }

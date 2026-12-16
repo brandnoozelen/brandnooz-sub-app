@@ -1,6 +1,8 @@
 import {
   CHARGE_JOB,
   CONTRACT_STATUS_JOB,
+  MAIL_SEND_JOB,
+  ensureMailSendJob,
   PAYMENT_UPDATE_JOB,
   PROVIDER_EVENT_JOB,
   PROVIDER_ORDER_JOB,
@@ -63,6 +65,8 @@ import {
 import { COOL_VOUCHER_JOB, coolVoucherPayload, runCoolVouchers } from "@/lib/orders/cool";
 import { ORDER_TAGS_JOB, orderTagsPayload, runOrderTags } from "@/lib/orders/order-tags";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
+import { mailShop, sendPendingMails } from "@/lib/mail/outbox";
+import { sendMail, smtpConfigured } from "@/lib/mail/smtp";
 import { markingProcessed } from "./webhook-processed";
 import { z } from "zod";
 
@@ -445,7 +449,18 @@ async function handleMigrationUndo(job: ClaimedJob, tx: Tx): Promise<HandlerResu
   return { result: await runMigrationUndo(admin, tx, job.shopId, payload) };
 }
 
+/** Ausgang verschicken (Entscheidung 55); ohne SMTP bleiben die Mails „pending“ */
+async function handleMailSend(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  if (!smtpConfigured()) return { result: { note: "Kein SMTP eingerichtet – Mails warten" } };
+  const domain = await shopDomain(tx, job.shopId);
+  const shop = await mailShop(domain, () => offlineAdmin(domain));
+  const result = await sendPendingMails(tx, { send: sendMail, shop, now: new Date() });
+  if (result.more) await ensureMailSendJob(tx, job.shopId);
+  return { result: { ...result } };
+}
+
 export const HANDLERS: Record<string, Handler> = {
+  [MAIL_SEND_JOB]: handleMailSend,
   [MIGRATION_SHOPIFY_JOB]: handleMigrationShopify,
   [MIGRATION_REFS_JOB]: handleMigrationRefs,
   [MIGRATION_UNDO_JOB]: handleMigrationUndo,
