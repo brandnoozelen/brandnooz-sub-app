@@ -48,12 +48,12 @@ Start: `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d"`. P
 
 Workflow: `.github/workflows/ci.yml`. Bei jedem Push auf `main` laufen nacheinander:
 
-| Job          | Inhalt                                                                                                                                                                                         |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | `format:check`, `lint`, `typecheck`, `test`, `build`, dann `test:db` gegen ein frisches Postgres                                                                                               |
-| `sicherheit` | gitleaks über die ganze Historie (`.gitleaks.toml`), `pnpm audit --prod --audit-level high`                                                                                                    |
-| `docker`     | baut das Image und pusht es nach ghcr.io mit den Tags `sha-<7 Zeichen>` und `latest` (nur nach `check` und `sicherheit`)                                                                       |
-| `deploy`     | Stack-Dateien per rsync (ohne `.env`), Server bei ghcr.io anmelden, `IMAGE_TAG=sha-…` in die `.env` schreiben, `docker compose pull/up -d`, Health-Check auf `https://<APP_DOMAIN>/api/health` |
+| Job          | Inhalt                                                                                                                                                                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | `format:check`, `lint`, `typecheck`, `test`, `build`, dann `test:db` gegen ein frisches Postgres                                                                                                                                         |
+| `sicherheit` | gitleaks über die ganze Historie (`.gitleaks.toml`), `pnpm audit --prod --audit-level high`                                                                                                                                              |
+| `docker`     | baut das Image und pusht es nach ghcr.io mit den Tags `sha-<7 Zeichen>` und `latest` (nur nach `check` und `sicherheit`)                                                                                                                 |
+| `deploy`     | Stack-Dateien per rsync (ohne `.env`), Server bei ghcr.io anmelden, `deploy/release.sh sha-…` (Tag in die `.env`, `docker compose pull/up -d`, nur die letzten drei Images behalten), Health-Check auf `https://<APP_DOMAIN>/api/health` |
 
 Pull Requests durchlaufen nur `check`, `sicherheit` und `docker` (ohne Push). Ein neuer Push auf denselben Branch bricht den laufenden Lauf ab (`concurrency`). Die Migrationen laufen beim Start von `app`.
 
@@ -88,7 +88,8 @@ Variablen der Umgebung sind in einer `if`-Bedingung auf Job-Ebene noch leer. Des
 
 - Welche Version läuft: `ssh abo "sudo -u deploy docker compose -f /opt/shopify-abo/compose.yml ps"` zeigt das Image mit Tag `sha-…`.
 - Der Deploy-Job schreibt den Tag als `IMAGE_TAG=sha-…` in `/opt/shopify-abo/.env` (ersetzt die Zeile oder hängt sie an). Ein späteres `docker compose up -d` auf dem Server startet daher dieselbe Version und nicht `latest`.
-- Zurück auf einen früheren Stand: in der `.env` `IMAGE_TAG=sha-<alt>` eintragen, dann `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d app worker"`. Die Migrationen werden dabei nicht zurückgedreht. Der nächste Push auf `main` setzt den Tag wieder auf den neuen Stand.
+- Auf dem Server bleiben nur die Images der letzten drei Deploys. Die Reihenfolge führt `deploy/release.sh` in `/home/deploy/.abo-deploys` (die Images selbst tragen wegen des Build-Caches alle denselben Zeitstempel). Ältere und nicht im Verlauf stehende `sha-`-Images löscht das Skript erst, wenn der Verlauf drei Einträge hat.
+- Zurück auf einen früheren Stand: in der `.env` `IMAGE_TAG=sha-<alt>` eintragen, dann `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d app worker"`. Ohne erneutes Holen geht das nur zu einer der drei behaltenen Versionen (`docker image ls ghcr.io/brandnoozelen/brandnooz-sub-app`). Die Migrationen werden dabei nicht zurückgedreht. Der nächste Push auf `main` setzt den Tag wieder auf den neuen Stand.
 
 ### Notlösung: Image auf dem Server bauen
 
