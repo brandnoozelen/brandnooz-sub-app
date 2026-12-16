@@ -85,6 +85,20 @@
       "when": 1797325101820,
       "tag": "0011_portal_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797334495516,
+      "tag": "0012_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797334496043,
+      "tag": "0013_admin_rls",
+      "breakpoints": true
     }
   ]
 }

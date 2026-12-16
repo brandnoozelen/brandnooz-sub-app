@@ -46,8 +46,19 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   (Migrationen 0010/0011). Entscheidungen 30–36. Abnahme mit signierten Proxy-Anfragen in
   `apps/shopify-abo/src/lib/portal/portal.db.test.ts`. Offen: Wechsel Weg B → A (Nr. 36), Link im
   Theme (Rechner A), Aktionen Überspringen/Intervall/Menge/Tausch.
+- **A7 Admin** (15.12.2026, Rechner B, Branch `a7-admin` auf A6): Abo-Liste mit Suche, Filtern,
+  Massenaktionen (Job `admin_bulk`) und CSV-Export (`app/abos`), Detail mit Verlauf und Aktionen
+  (verschieben, pausieren, fortsetzen, kündigen, Wiederholung jetzt, Update-Mail Zahlungsart,
+  Erstattung Weg B über Job `admin_refund`), „Kündigungen prüfen“, Kalender und Prognose (Altplattform
+  getrennt), Auswertung (MRR, Abwanderung, Bindung, Gründe, Angebote), Mails (Ausgang, eigene Texte).
+  Abfragen in `packages/db/src/queries/admin.ts`, Vorausschau in `packages/abo-core/src/admin-rules.ts`,
+  Migrationen 0012/0013 (`mail_templates`, `refunds`). Entscheidungen 37–42. Abnahme in
+  `packages/db/src/admin.db.test.ts` und `apps/shopify-abo/src/lib/admin/jobs.db.test.ts`.
+  Offen: Preisänderung je Position, Intervallwechsel, Abo von Hand anlegen, Admin-Action auf Kunden-
+  und Bestellseite, Erstattung bei Weg B in der Shopify-Bestellung sichtbar machen.
 - **Als Nächstes:** Mail-Versand, sobald SMTP/Klaviyo entschieden ist (der Anmeldelink braucht ihn,
-  Link: `https://<shop>/apps/abo/anmelden?t=<token>`); A7 Admin.
+  Link: `https://<shop>/apps/abo/anmelden?t=<token>`; eigene Texte aus `mail_templates`); A8
+  Bestell-Tags und Cool.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: Pläne lassen sich noch nicht löschen.
 - **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der

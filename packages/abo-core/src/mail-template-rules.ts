@@ -76,6 +76,15 @@ export const MAIL_TEMPLATES = {
     label: "Lieferung pausiert",
     when: "Wenn ein Kunde im Portal pausiert – mit dem Termin der nächsten Box.",
   },
+  // Abo-App: Rücklastschrift (A5) und Entscheidung über eine Kündigung, die Brandnooz prüfen musste (A7)
+  subscription_chargeback: {
+    label: "Rücklastschrift",
+    when: "Wenn eine Zahlung zurückgebucht wurde (Rücklastschrift, Chargeback) – das Abo ist pausiert.",
+  },
+  cancellation_decided: {
+    label: "Kündigung entschieden",
+    when: "Wenn du eine Kündigung aus dem Kündigungsbutton im Admin übernimmst oder ablehnst.",
+  },
 } as const;
 
 export type MailTemplateKey = keyof typeof MAIL_TEMPLATES;

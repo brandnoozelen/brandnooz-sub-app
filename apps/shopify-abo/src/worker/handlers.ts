@@ -44,6 +44,7 @@ import {
 import { syncPlan } from "@/lib/plans/sync";
 import { offlineAdmin } from "@/lib/shopify/auth";
 import { PORTAL_SYNC_JOB, portalSyncPayload, runPortalSync } from "@/lib/portal/shopify-sync";
+import { ADMIN_BULK_JOB, REFUND_JOB, bulkPayload, runBulk, runRefund } from "@/lib/admin/jobs";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
 import { z } from "zod";
 
@@ -349,7 +350,21 @@ async function handlePaymentUpdate(job: ClaimedJob, tx: Tx): Promise<HandlerResu
   return { result: await sendPaymentUpdateEmail(admin, contract.shopifyContractGid) };
 }
 
+/** Massenaktion aus dem Admin (A7) */
+async function handleAdminBulk(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  const payload = bulkPayload.parse(job.payload);
+  const result = await runBulk(tx, job.shopId, payload);
+  return { result: { action: payload.bulk.action, ...result } };
+}
+
+/** Erstattung bei Weg B (A7) */
+async function handleRefund(job: ClaimedJob, tx: Tx): Promise<HandlerResult> {
+  return { result: await runRefund(tx, job, (kind) => providerFor(tx, job.shopId, kind)) };
+}
+
 export const HANDLERS: Record<string, Handler> = {
+  [ADMIN_BULK_JOB]: handleAdminBulk,
+  [REFUND_JOB]: handleRefund,
   [PLANNER_JOB]: handlePlanner,
   [CHARGE_JOB]: handleCharge,
   [CONTRACT_STATUS_JOB]: handleContractStatus,
