@@ -46,8 +46,8 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81), dort keine neuen anlegen.
   (Job `portal_sync`), DSGVO-Auskunft, Einstellungsseite „Kundenportal“. Regeln in
   `packages/abo-core/src/portal-rules.ts`, Datenbank in `packages/db/src/queries/portal.ts`
   (Migrationen 0010/0011). Entscheidungen 30–36. Abnahme mit signierten Proxy-Anfragen in
-  `apps/shopify-abo/src/lib/portal/portal.db.test.ts`. Offen: Wechsel Weg B → A (Nr. 36), Link im
-  Theme (Rechner A), Aktionen Überspringen/Intervall/Menge/Tausch.
+  `apps/shopify-abo/src/lib/portal/portal.db.test.ts`. Offen: Wechsel Weg B → A (Nr. 36), „Mein
+  Abo“ im Kundenkonto (Rechner A, BSAS-20), Aktionen Überspringen/Intervall/Menge/Tausch.
 - **A7 Admin** (15.12.2026, Rechner B, Branch `a7-admin` auf A6): Abo-Liste mit Suche, Filtern,
   Massenaktionen (Job `admin_bulk`) und CSV-Export (`app/abos`), Detail mit Verlauf und Aktionen
   (verschieben, pausieren, fortsetzen, kündigen, Wiederholung jetzt, Update-Mail Zahlungsart,
@@ -112,6 +112,10 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81), dort keine neuen anlegen.
   Abbuchung durch die App am **28.12.2026 06:00** (Welpenschutz 7 Arbeitstage verschiebt den 21.12.),
   bewusst laufen lassen; danach prüfen und das Test-Abo kündigen. Webhooks werden seit 16.12. als
   verarbeitet vermerkt (`processed_at`).
+- **Kündigungsbutton im Footer** (16.12.2026, BSAS-20): Menüpunkt „Verträge hier kündigen“ →
+  `/apps/abo/kuendigungsbutton` im Shopify-Menü `footer` (zeigt `sections/brandnooz-footer.liquid`).
+  Im Shop geprüft: Link da, Formular erscheint im Shop-Layout. „Mein Abo“ im Kundenkonto übernimmt
+  Rechner A.
 
 ## Offene Punkte außerhalb des Codes
 
