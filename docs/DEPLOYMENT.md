@@ -2,7 +2,7 @@
 
 Eingerichtet am 15.12.2026: `shopify-abo-prod` (CPX32, Nürnberg), IPv4 `78.18.7.144`, Domain `abo.brandnooz.de`. Zugang: `ssh abo` (Benutzer `admin`, Schlüssel `~/.ssh/abo_hetzner` auf Rechner B); GitHub Actions als `deploy` (`~/.ssh/abo_deploy`).
 
-Stack: `caddy` (TLS) · `app` · `worker` · `db` (Postgres 18) · `backup`, beschrieben in `deploy/compose.yml`. Das Image baut GitHub Actions bei jedem Push auf `main` (`ghcr.io/brandnoozelen/brandnooz-sub-app`). Der Job `deploy` spielt es automatisch ein, sobald der Server eingetragen ist.
+Stack: `caddy` (TLS) · `app` · `worker` · `db` (Postgres 18) · `backup`, beschrieben in `deploy/compose.yml`. Das Image baut GitHub Actions bei jedem Push auf `main` (`ghcr.io/brandnoozelen/brandnooz-sub-app`), der Job `deploy` spielt es ein. Das läuft seit 16.12.2026 (Lauf 18, Commit `7ab49f0`), siehe Abschnitt 5.
 
 ## 1. Server anlegen
 
@@ -44,15 +44,64 @@ Start: `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d"`. P
 
 `ENCRYPTION_KEYS` aus `.env` zusätzlich im Passwortmanager sichern. Ohne diesen Schlüssel sind die gespeicherten Shopify-Tokens nach einer Wiederherstellung nicht mehr lesbar (nach einer Neuinstallation holt die App sie erneut).
 
-## 5. Automatisches Deploy einschalten
+## 5. Automatisches Deploy (GitHub Actions)
+
+Workflow: `.github/workflows/ci.yml`. Bei jedem Push auf `main` laufen nacheinander:
+
+| Job          | Inhalt                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | `format:check`, `lint`, `typecheck`, `test`, `build`, dann `test:db` gegen ein frisches Postgres                                                                    |
+| `sicherheit` | gitleaks über die ganze Historie (`.gitleaks.toml`), `pnpm audit --prod --audit-level high`                                                                         |
+| `docker`     | baut das Image und pusht es nach ghcr.io mit den Tags `sha-<7 Zeichen>` und `latest` (nur nach `check` und `sicherheit`)                                            |
+| `deploy`     | Stack-Dateien per rsync (ohne `.env`), Server bei ghcr.io anmelden, `IMAGE_TAG=sha-… docker compose pull/up -d`, Health-Check auf `https://<APP_DOMAIN>/api/health` |
+
+Pull Requests durchlaufen nur `check`, `sicherheit` und `docker` (ohne Push). Ein neuer Push auf denselben Branch bricht den laufenden Lauf ab (`concurrency`). Die Migrationen laufen beim Start von `app`.
+
+### Einrichtung
 
 GitHub → Repo → Settings → Environments → `production`:
 
 - Variable `DEPLOY_HOST` = IPv4 oder Hostname, Variable `APP_DOMAIN` = Domain
-- Secret `DEPLOY_SSH_KEY` = Inhalt von `~/.ssh/abo_deploy` (privat)
+- Secret `DEPLOY_SSH_KEY` = **kompletter** Inhalt von `~/.ssh/abo_deploy` (privat), mit den Zeilen `-----BEGIN OPENSSH PRIVATE KEY-----` und `-----END OPENSSH PRIVATE KEY-----`. Am sichersten per `pbcopy < ~/.ssh/abo_deploy` kopieren und danach die Zwischenablage überschreiben.
 - Secret `DEPLOY_KNOWN_HOSTS` = Ausgabe von `ssh-keyscan -t ed25519 <IP>`
 
-Ab dann gilt bei jedem Push auf `main`: Prüfung → Image → Übertragung der Stack-Dateien (ohne `.env`) → `docker compose up -d` → Health-Check. Die Migrationen laufen beim Start von `app`.
+Prüfen, ob der Schlüssel passt: `ssh-keygen -lf ~/.ssh/abo_deploy.pub` muss denselben Fingerabdruck zeigen wie `ssh abo "sudo ssh-keygen -lf /home/deploy/.ssh/authorized_keys"`.
+
+Variablen der Umgebung sind in einer `if`-Bedingung auf Job-Ebene noch leer. Deshalb hat der Job `deploy` keine Bedingung auf `vars.DEPLOY_HOST`.
+
+### Läufe verfolgen
+
+- Oberfläche: https://github.com/brandnoozelen/brandnooz-sub-app/actions
+- Das Repo ist öffentlich, Läufe sind daher ohne Anmeldung über die API lesbar (die Logs selbst nicht):
+  - Lauf zu einem Commit: `https://api.github.com/repos/brandnoozelen/brandnooz-sub-app/actions/runs?head_sha=<sha>`
+  - Jobs und Schritte: `…/actions/runs/<run-id>/jobs`
+  - Fehlermeldungen: `…/check-runs/<job-id>/annotations`
+- Auf dem Server zeigt `sudo journalctl -u ssh | grep deploy`, ob der Runner angekommen ist. „Connection closed by authenticating user deploy“ von einer Azure-Adresse heißt: Das Secret `DEPLOY_SSH_KEY` passt nicht.
+- Scheitert nur `deploy`: Lauf öffnen → „Re-run failed jobs“. Das Image wird dann nicht neu gebaut.
+
+### Bekannte Stolpersteine (behoben)
+
+- **`test:db` brach in CI ab** (`CREATE TYPE … already exists`): Turbo startete die DB-Tests von `@bnz-abo/db` und der App gleichzeitig gegen dieselbe frische `abo_test`, beide migrierten parallel. `turbo.json` lässt `test:db` jetzt auf `^test:db` warten. Lokal fiel es nur bei frischer Datenbank auf.
+- **gitleaks** meldete den Beispiel-HMAC-Schlüssel aus der Adyen-Doku. Er steht als Ausnahme in `.gitleaks.toml`.
+
+### Laufende Version, Rücksprung
+
+- Welche Version läuft: `ssh abo "sudo -u deploy docker compose -f /opt/shopify-abo/compose.yml ps"` zeigt das Image mit Tag `sha-…`.
+- Zurück auf einen früheren Stand: `ssh abo "cd /opt/shopify-abo && sudo -u deploy env IMAGE_TAG=sha-<alt> docker compose up -d app worker"`. Die Migrationen werden dabei nicht zurückgedreht.
+- Achtung: `docker compose up -d` **ohne** `IMAGE_TAG` startet das lokal vorhandene Tag `latest`. Das kann ein älterer Stand sein (z. B. ein Handbau). Ein reiner Neustart (`docker compose restart app worker`) behält das laufende Image.
+
+### Notlösung: Image auf dem Server bauen
+
+Nur wenn GitHub Actions nicht verfügbar ist (ein Build unter Emulation auf dem Mac bricht am Speicher ab):
+
+```
+git archive HEAD | ssh abo "rm -rf ~/build && mkdir -p ~/build && tar -x -C ~/build"
+ssh abo "cd ~/build && docker build -f apps/shopify-abo/Dockerfile -t ghcr.io/brandnoozelen/brandnooz-sub-app:latest ."
+rsync -az --exclude .env --rsync-path="sudo -u deploy rsync" deploy/ abo:/opt/shopify-abo/
+ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d --pull never"
+```
+
+Der nächste Push auf `main` stellt wieder auf das Image aus CI um.
 
 ## Backups
 
