@@ -48,12 +48,12 @@ Start: `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d"`. P
 
 Workflow: `.github/workflows/ci.yml`. Bei jedem Push auf `main` laufen nacheinander:
 
-| Job          | Inhalt                                                                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | `format:check`, `lint`, `typecheck`, `test`, `build`, dann `test:db` gegen ein frisches Postgres                                                                    |
-| `sicherheit` | gitleaks über die ganze Historie (`.gitleaks.toml`), `pnpm audit --prod --audit-level high`                                                                         |
-| `docker`     | baut das Image und pusht es nach ghcr.io mit den Tags `sha-<7 Zeichen>` und `latest` (nur nach `check` und `sicherheit`)                                            |
-| `deploy`     | Stack-Dateien per rsync (ohne `.env`), Server bei ghcr.io anmelden, `IMAGE_TAG=sha-… docker compose pull/up -d`, Health-Check auf `https://<APP_DOMAIN>/api/health` |
+| Job          | Inhalt                                                                                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | `format:check`, `lint`, `typecheck`, `test`, `build`, dann `test:db` gegen ein frisches Postgres                                                                                               |
+| `sicherheit` | gitleaks über die ganze Historie (`.gitleaks.toml`), `pnpm audit --prod --audit-level high`                                                                                                    |
+| `docker`     | baut das Image und pusht es nach ghcr.io mit den Tags `sha-<7 Zeichen>` und `latest` (nur nach `check` und `sicherheit`)                                                                       |
+| `deploy`     | Stack-Dateien per rsync (ohne `.env`), Server bei ghcr.io anmelden, `IMAGE_TAG=sha-…` in die `.env` schreiben, `docker compose pull/up -d`, Health-Check auf `https://<APP_DOMAIN>/api/health` |
 
 Pull Requests durchlaufen nur `check`, `sicherheit` und `docker` (ohne Push). Ein neuer Push auf denselben Branch bricht den laufenden Lauf ab (`concurrency`). Die Migrationen laufen beim Start von `app`.
 
@@ -87,8 +87,8 @@ Variablen der Umgebung sind in einer `if`-Bedingung auf Job-Ebene noch leer. Des
 ### Laufende Version, Rücksprung
 
 - Welche Version läuft: `ssh abo "sudo -u deploy docker compose -f /opt/shopify-abo/compose.yml ps"` zeigt das Image mit Tag `sha-…`.
-- Zurück auf einen früheren Stand: `ssh abo "cd /opt/shopify-abo && sudo -u deploy env IMAGE_TAG=sha-<alt> docker compose up -d app worker"`. Die Migrationen werden dabei nicht zurückgedreht.
-- Achtung: `docker compose up -d` **ohne** `IMAGE_TAG` startet das lokal vorhandene Tag `latest`. Das kann ein älterer Stand sein (z. B. ein Handbau). Ein reiner Neustart (`docker compose restart app worker`) behält das laufende Image.
+- Der Deploy-Job schreibt den Tag als `IMAGE_TAG=sha-…` in `/opt/shopify-abo/.env` (ersetzt die Zeile oder hängt sie an). Ein späteres `docker compose up -d` auf dem Server startet daher dieselbe Version und nicht `latest`.
+- Zurück auf einen früheren Stand: in der `.env` `IMAGE_TAG=sha-<alt>` eintragen, dann `ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d app worker"`. Die Migrationen werden dabei nicht zurückgedreht. Der nächste Push auf `main` setzt den Tag wieder auf den neuen Stand.
 
 ### Notlösung: Image auf dem Server bauen
 
@@ -96,12 +96,13 @@ Nur wenn GitHub Actions nicht verfügbar ist (ein Build unter Emulation auf dem 
 
 ```
 git archive HEAD | ssh abo "rm -rf ~/build && mkdir -p ~/build && tar -x -C ~/build"
-ssh abo "cd ~/build && docker build -f apps/shopify-abo/Dockerfile -t ghcr.io/brandnoozelen/brandnooz-sub-app:latest ."
+TAG=sha-$(git rev-parse --short=7 HEAD)
+ssh abo "cd ~/build && docker build -f apps/shopify-abo/Dockerfile -t ghcr.io/brandnoozelen/brandnooz-sub-app:$TAG ."
 rsync -az --exclude .env --rsync-path="sudo -u deploy rsync" deploy/ abo:/opt/shopify-abo/
-ssh abo "cd /opt/shopify-abo && sudo -u deploy docker compose up -d --pull never"
+ssh abo "cd /opt/shopify-abo && sudo -u deploy sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/' .env && sudo -u deploy docker compose up -d --pull never"
 ```
 
-Der nächste Push auf `main` stellt wieder auf das Image aus CI um.
+Wie beim Deploy-Job steht der Tag danach in der `.env`. Der nächste Push auf `main` stellt wieder auf das Image aus CI um.
 
 ## Backups
 

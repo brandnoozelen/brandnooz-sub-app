@@ -125,11 +125,17 @@ jobs:
         run: >
           echo "${{ secrets.GITHUB_TOKEN }}" | ssh deploy@${{ vars.DEPLOY_HOST }}
           "docker login ghcr.io -u ${{ github.actor }} --password-stdin"
+      # Abo-App: IMAGE_TAG dauerhaft in die .env schreiben, damit ein späteres
+      # `docker compose up -d` auf dem Server dieselbe Version startet und nicht `latest`.
       - name: Neues Image starten
         run: >
           ssh deploy@${{ vars.DEPLOY_HOST }}
-          "cd /opt/shopify-abo && IMAGE_TAG=sha-${GITHUB_SHA::7} docker compose pull app worker
-          && IMAGE_TAG=sha-${GITHUB_SHA::7} docker compose up -d --remove-orphans
+          "cd /opt/shopify-abo
+          && if grep -q '^IMAGE_TAG=' .env; then sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=sha-${GITHUB_SHA::7}/' .env;
+          else printf '\nIMAGE_TAG=%s\n' sha-${GITHUB_SHA::7} >> .env; fi
+          && grep '^IMAGE_TAG=' .env
+          && docker compose pull app worker
+          && docker compose up -d --remove-orphans
           && docker image prune -f"
       - name: Health-Check
         run: |
