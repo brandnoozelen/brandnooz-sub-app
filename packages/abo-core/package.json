@@ -13,6 +13,10 @@
       "types": "./dist/subscription-rules.d.ts",
       "default": "./dist/subscription-rules.js"
     },
+    "./orders": {
+      "types": "./dist/order-rules.d.ts",
+      "default": "./dist/order-rules.js"
+    },
     "./boxes": {
       "types": "./dist/box-rules.d.ts",
       "default": "./dist/box-rules.js"

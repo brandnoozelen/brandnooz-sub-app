@@ -97,3 +97,5 @@ A-Record (+ AAAA) auf die Server-IP setzen – vor dem Caddy-Start, sonst kein Z
 | 15  | AVV mit Hetzner, Adyen, GoCardless, PayPal                                                                                                                        | Brandnooz              | Go-live         |
 | 16  | Theme: Link „Verträge hier kündigen“ → `/apps/abo/kuendigungsbutton` gut sichtbar (Footer), „Mein Abo“ → `/apps/abo` (§ 312k, ENTSCHEIDUNGEN 33)                  | Rechner A              | A6-Abnahme      |
 | 17  | Wechsel Weg B → A: was passiert mit der 0-€-Bestellung des Wechsels (ENTSCHEIDUNGEN 36)?                                                                          | Brandnooz              | A6 Rest         |
+| 18  | Cool: Wert je Gutschein, Kollektion der Cool Boxen, Kombination mit Prime-Rabatten, Restguthaben bestehender Cool-Kunden (ENTSCHEIDUNGEN 44)                      | Brandnooz              | A8-Abnahme, A9  |
+| 19  | Bestell-Tags: Quelle für Prime/Alkohol (Kunden-Tag oder Metafeld), Regeln in easyDHL je Tag (ENTSCHEIDUNGEN 43)                                                   | Brandnooz              | A8-Abnahme      |

@@ -45,6 +45,11 @@ api_version = "2026-10"
   ]
   uri = "/api/webhooks"
 
+  # A8: Bestell-Tags für easyDHL und Cool-Gutscheine (bezahlte Bestellung)
+  [[webhooks.subscriptions]]
+  topics = ["orders/create", "orders/paid"]
+  uri = "/api/webhooks"
+
 [app_proxy]
 url = "https://APP_DOMAIN/proxy"
 subpath = "abo"
