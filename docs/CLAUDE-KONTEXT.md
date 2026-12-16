@@ -7,8 +7,10 @@ geteilt wird. Verbindlich bleiben `CLAUDE.md` (harte Regeln) und `docs/ENTSCHEID
 
 Zwei Rechner arbeiten parallel: **Rechner A** am Theme (`brandnoozelen/devbrandnooz`),
 **Rechner B** an dieser Abo-App. Regeln dafür:
-`docs/team/ARBEITSTEILUNG.md` im Theme-Repo. Aufgaben: PPM-Tool, Space BR (Abo-App = BR-50, BR-61,
-BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
+`docs/team/ARBEITSTEILUNG.md` im Theme-Repo. Aufgaben: PPM-Tool (ppm.brandnooz.de), Space **BSAS**
+(„BNZ Subscription App Shopify“) für alle Tickets zur Abo-App; neue Tickets an Kashyap Sheladiya, vorher
+nach Duplikaten suchen. Im Relaunch-Space BR stehen nur die Plan-Tickets (Abo-App = BR-50, BR-61,
+BR-65, BR-69, BR-71–73, BR-77, BR-80/81), dort keine neuen anlegen.
 
 ## Arbeitsweise
 
