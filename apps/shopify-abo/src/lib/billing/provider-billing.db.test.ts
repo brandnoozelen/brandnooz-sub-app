@@ -370,6 +370,10 @@ describe("Abnahme A5: Durchlauf je Anbieter", () => {
         ),
     );
     expect(events).toHaveLength(2);
+    // Kennung für webhook_events im Payload: der Job vermerkt damit die Verarbeitung
+    const ids = events.map((j) => String(j.payload.webhookId));
+    expect(new Set(ids).size).toBe(2);
+    for (const wid of ids) expect(wid).toMatch(/^adyen:.+:(AUTHORISATION|CHARGEBACK):/);
     const later = at("2027-04-02T10:00:00Z");
     const results = [];
     for (const job of events)

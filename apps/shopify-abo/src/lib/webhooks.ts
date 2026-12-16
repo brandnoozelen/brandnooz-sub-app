@@ -2,6 +2,7 @@ import {
   enqueueJob,
   findShopIdByDomain,
   markUninstalled,
+  markWebhookProcessed,
   recordWebhook,
   withShop,
 } from "@bnz-abo/db";
@@ -36,6 +37,7 @@ export async function acceptWebhook(headers: Headers, rawBody: string): Promise<
     if (!isNew) return "duplicate";
     if (topic === "app/uninstalled") {
       await markUninstalled(tx, shop.id);
+      await markWebhookProcessed(tx, webhookId);
     } else {
       await enqueueJob(tx, {
         shopId: shop.id,

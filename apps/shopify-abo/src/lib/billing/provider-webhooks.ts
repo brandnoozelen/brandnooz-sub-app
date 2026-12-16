@@ -2,6 +2,7 @@ import {
   PROVIDER_EVENT_JOB,
   enqueueJob,
   getProviderAccount,
+  markWebhookProcessed,
   recordWebhook,
   withShop,
   type ExternalProvider,
@@ -48,16 +49,22 @@ export async function acceptProviderWebhook(
   const fresh = await withShop(deps.db, shopId, async (tx) => {
     let n = 0;
     for (const event of events) {
+      const webhookId = `${kind}:${event.id}`;
       const isNew = await recordWebhook(tx, {
-        id: `${kind}:${event.id}`,
+        id: webhookId,
         shopId,
         topic: `${kind}/${event.type}`,
       });
-      if (!isNew || event.kind === "ignore") continue;
+      if (!isNew) continue;
+      if (event.kind === "ignore") {
+        // nichts zu tun – gleich als verarbeitet vermerken
+        await markWebhookProcessed(tx, webhookId);
+        continue;
+      }
       await enqueueJob(tx, {
         shopId,
         type: PROVIDER_EVENT_JOB,
-        payload: { provider: kind, event: { ...event } },
+        payload: { provider: kind, webhookId, event: { ...event } },
       });
       n++;
     }

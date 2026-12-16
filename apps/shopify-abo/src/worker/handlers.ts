@@ -63,6 +63,7 @@ import {
 import { COOL_VOUCHER_JOB, coolVoucherPayload, runCoolVouchers } from "@/lib/orders/cool";
 import { ORDER_TAGS_JOB, orderTagsPayload, runOrderTags } from "@/lib/orders/order-tags";
 import { WEBHOOK_JOB } from "@/lib/webhooks";
+import { markingProcessed } from "./webhook-processed";
 import { z } from "zod";
 
 /** customers/redact: Shopify schickt die Kunden-ID als Zahl, die E-Mail kann fehlen. */
@@ -460,8 +461,8 @@ export const HANDLERS: Record<string, Handler> = {
   [PAYMENT_UPDATE_JOB]: handlePaymentUpdate,
   [PORTAL_SYNC_JOB]: handlePortalSync,
   [PROVIDER_ORDER_JOB]: handleProviderOrder,
-  [PROVIDER_EVENT_JOB]: handleProviderEvent,
-  [WEBHOOK_JOB]: handleWebhook,
+  [PROVIDER_EVENT_JOB]: markingProcessed(handleProviderEvent),
+  [WEBHOOK_JOB]: markingProcessed(handleWebhook),
   [PLAN_SYNC_JOB]: handlePlanSync,
   [FIRST_ORDER_GIFT_JOB]: handleFirstOrderGift,
   [STOREFRONT_CONFIG_JOB]: handleStorefrontConfig,
