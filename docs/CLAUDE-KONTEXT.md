@@ -1,6 +1,6 @@
 # Gemeinsamer Claude-Kontext (Abo-App)
 
-Stand: 15.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
+Stand: 16.12.2026 · Pflege: per Commit/PR, sobald ein Rechner etwas lernt, das der andere wissen muss.
 
 Dieses Dokument ersetzt das lokale Auto-Gedächtnis von Claude Code, das nicht zwischen Rechnern
 geteilt wird. Verbindlich bleiben `CLAUDE.md` (harte Regeln) und `docs/ENTSCHEIDUNGEN.md`.
@@ -94,15 +94,24 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
   `reconcile_alert` ohne Vorlage); Entwicklungsshop + `shopify app dev` (BSAS-19), dann Echttest.
 - DB-Tests der App: `pnpm --filter @bnz-abo/shopify-abo test:db` (wie im db-Paket nur mit `VITEST_DB=1`).
 - Später: Pläne lassen sich noch nicht löschen.
-- **Noch nie gegen echtes Shopify getestet.** Ungeprüft: FormData der Polaris-Formulare und ob der
-  Theme-Block im brandnooz-Theme funktioniert.
+- **Go-live im Shop brandnooz-de** (15./16.12.2026, Rechner B): App installiert (kein Dev-Store,
+  bewusst der echte Shop, Storefront noch mit Passwort), läuft auf `https://abo.brandnooz.de`.
+  Shopify nimmt keine unbefristeten Offline-Tokens mehr an: Token Exchange mit `expiring: "1"`,
+  Refresh unter Sperre je Shop (Migrationen 0021/0022, Entscheidung 54). Scope
+  `write_customer_payment_methods` bis zur Freigabe durch Shopify entfernt, `write_app_proxy` ergänzt.
+  Bestell-Tags hinter Schalter (Standard aus, Entscheidung 53).
+- **Erster Echttest** (16.12.2026): Plan „TEST monatlich (21.)“ am versteckten Produkt „TEST Abo-Box
+  (nicht kaufen)“ (1,00 €, Tag `abo-app-test`, `seo.hidden`). Abo-Auswahl im Theme sichtbar, Bestellung
+  #1003 mit echter Zahlung, Vertrag in Shopify und App angelegt (Webhooks → Jobs fehlerfrei). Erste
+  Abbuchung durch die App am **28.12.2026 06:00** (Welpenschutz 7 Arbeitstage verschiebt den 21.12.),
+  bewusst laufen lassen; danach prüfen und das Test-Abo kündigen. Webhooks werden seit 16.12. als
+  verarbeitet vermerkt (`processed_at`).
 
 ## Offene Punkte außerhalb des Codes
 
-- Server-IP und Domain
-- Shopify-App angelegt, client_id in `shopify.app.toml` (15.12.2026); Dev-Store fehlt noch
+- Freigabe des geschützten Scopes `write_customer_payment_methods` durch Shopify, danach wieder in `shopify.app.toml`
 - Zugriff auf die Subscription-APIs beantragen (PPM BR-34) und 9 Fragen an Shopify (BR-35)
-- GitHub-Secrets und Storage Box
+- Hetzner Storage Box für Backup-Kopien
 - Welpenschutz: Variante a oder b, Bundesland
 - Mails über SMTP oder Klaviyo (betrifft Willkommen, Erinnerung, Mahnung)
 - Modus der Kundenkonten
@@ -121,14 +130,24 @@ BR-65, BR-69, BR-71–73, BR-77, BR-80/81).
 
 ## Server
 
-- Hetzner `shopify-abo-prod`, Ubuntu 26.04, Nürnberg/Falkenstein. Start auf CPX22, vor dem
-  Kundenumzug (A9) auf CPX32 hochstufen.
-- SSH-Schlüssel `~/.ssh/abo_hetzner` (Admin, Benutzer `admin`) und `~/.ssh/abo_deploy`
-  (GitHub Actions, Benutzer `deploy`). Übertragung auf einen anderen Rechner nur auf sicherem Weg.
-- Einrichtung: `deploy/server-setup.sh`, Ablauf in `docs/DEPLOYMENT.md`. Werte (IP, Domain) in
-  `.env.server`, nicht im Repo.
-- CI baut `ghcr.io/brandnoozelen/brandnooz-sub-app`. Auto-Deploy, sobald im GitHub-Environment
-  `production` die Variablen `DEPLOY_HOST`/`APP_DOMAIN` und die Secrets `DEPLOY_SSH_KEY`/
-  `DEPLOY_KNOWN_HOSTS` gesetzt sind.
+- Hetzner `shopify-abo-prod` (CPX32, Ubuntu 26.04, Nürnberg), Domain `abo.brandnooz.de`, in Betrieb
+  seit 15.12.2026. Zugang von Rechner B: `ssh abo` (Benutzer `admin`, `~/.ssh/abo_hetzner`).
+  GitHub Actions meldet sich als `deploy` an (`~/.ssh/abo_deploy`, Fingerabdruck `SHA256:NKrF…9jU`).
+  Schlüssel nur auf sicherem Weg auf einen anderen Rechner übertragen.
+- Stack in `/opt/shopify-abo` (`deploy/compose.yml`): caddy, app, worker (`WORKER_CONCURRENCY=4`),
+  db, backup. Geheimnisse nur in `/opt/shopify-abo/.env` auf dem Server, nie im Repo.
+- **Deploy läuft automatisch** bei jedem Push auf `main` (seit 16.12.2026, erster Lauf 18 / `7ab49f0`):
+  check → sicherheit → docker (Image `ghcr.io/brandnoozelen/brandnooz-sub-app:sha-<7>`) → deploy.
+  Der Deploy-Job ruft `deploy/release.sh sha-…` auf: schreibt `IMAGE_TAG` in die `.env`, startet
+  App/Worker, behält nur die Images der letzten drei Deploys (Verlauf `/home/deploy/.abo-deploys`).
+  Migrationen laufen beim Start von `app`. Kein Bauen von Hand mehr nötig (Notlösung in
+  `docs/DEPLOYMENT.md`).
+- **Läufe verfolgen ohne Anmeldung:** Das Repo ist öffentlich, `api.github.com/repos/brandnoozelen/
+brandnooz-sub-app/actions/runs?head_sha=<sha>`, Jobs unter `…/runs/<id>/jobs`, Fehlertexte unter
+  `…/check-runs/<job-id>/annotations`. Grenze: 60 Abfragen pro Stunde, also selten abfragen oder
+  stattdessen auf dem Server prüfen (`docker compose ps`, `journalctl -u ssh | grep deploy`).
+- Behobene Stolpersteine: `test:db` der Pakete lief parallel gegen dieselbe frische `abo_test`
+  (jetzt `^test:db` in `turbo.json`); Secret `DEPLOY_SSH_KEY` war nicht der private Schlüssel;
+  gitleaks-Ausnahme für den Adyen-Beispielschlüssel. Details in `docs/DEPLOYMENT.md`.
 - Fragt jemand nach „dem Ablauf" oder den nächsten Schritten: `docs/SERVER-UND-NAECHSTE-SCHRITTE.md`
   lesen und mit dem aktuellen Stand zeigen.
