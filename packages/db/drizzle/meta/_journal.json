@@ -148,6 +148,20 @@
       "when": 1797343932752,
       "tag": "0020_jobs_open_index",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797407607572,
+      "tag": "0021_shop_token_refresh",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797407608053,
+      "tag": "0022_shop_token_functions",
+      "breakpoints": true
     }
   ]
 }

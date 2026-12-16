@@ -5,6 +5,8 @@ import { open, seal, type Keyring } from "../secret-box.js";
 
 /** Kontext für das verschlüsselte Offline-Token (an die Domain gebunden) */
 export const tokenContext = (domain: string) => `shops.access_token:${domain}`;
+/** Kontext für das verschlüsselte Refresh-Token */
+export const refreshContext = (domain: string) => `shops.refresh_token:${domain}`;
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 
@@ -18,6 +20,10 @@ export interface ShopRecord {
   accessToken: string | null;
   scopes: string;
   uninstalledAt: Date | null;
+  /** null = altes, unbefristetes Token (Shopify nimmt es nicht mehr an) */
+  refreshToken: string | null;
+  accessTokenExpiresAt: Date | null;
+  refreshTokenExpiresAt: Date | null;
 }
 
 /**
@@ -25,7 +31,7 @@ export interface ShopRecord {
  * die SECURITY-DEFINER-Funktion shop_lookup, weil RLS ohne Kontext nichts zeigt.
  */
 export async function findShopByDomain(
-  db: Database,
+  db: Executor,
   domain: string,
   keyring: Keyring,
 ): Promise<ShopRecord | null> {
@@ -34,6 +40,9 @@ export async function findShopByDomain(
     access_token_encrypted: string | null;
     scopes: string;
     uninstalled_at: string | null;
+    refresh_token_encrypted: string | null;
+    access_token_expires_at: string | null;
+    refresh_token_expires_at: string | null;
   }>(sql`select * from shop_lookup(${domain})`);
   const row = rows[0];
   if (!row) return null;
@@ -45,6 +54,15 @@ export async function findShopByDomain(
       : null,
     scopes: row.scopes,
     uninstalledAt: row.uninstalled_at ? new Date(row.uninstalled_at) : null,
+    refreshToken: row.refresh_token_encrypted
+      ? open(row.refresh_token_encrypted, keyring, refreshContext(domain))
+      : null,
+    accessTokenExpiresAt: row.access_token_expires_at
+      ? new Date(row.access_token_expires_at)
+      : null,
+    refreshTokenExpiresAt: row.refresh_token_expires_at
+      ? new Date(row.refresh_token_expires_at)
+      : null,
   };
 }
 
@@ -70,22 +88,56 @@ export async function findShopIdByDomain(
  * aktualisiert ihn und hebt eine frühere Deinstallation auf. Gibt die Shop-ID zurück.
  */
 export async function saveShopToken(
-  db: Database,
-  input: { domain: string; accessToken: string; scopes: string },
+  db: Executor,
+  input: {
+    domain: string;
+    accessToken: string;
+    scopes: string;
+    /** Ablaufende Offline-Tokens: Refresh-Token und Ablaufzeiten (fehlen nur in alten Tests) */
+    refreshToken?: string | null;
+    accessTokenExpiresAt?: Date | null;
+    refreshTokenExpiresAt?: Date | null;
+  },
   keyring: Keyring,
 ): Promise<string> {
   if (!isShopDomain(input.domain)) throw new Error("Ungültige Shop-Domain");
   const sealed = seal(input.accessToken, keyring, tokenContext(input.domain));
-  const rows = await db.execute<{ shop_install: string }>(
-    sql`select shop_install(${input.domain}, ${sealed}, ${input.scopes})`,
+  const refresh = input.refreshToken
+    ? seal(input.refreshToken, keyring, refreshContext(input.domain))
+    : null;
+  const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+  const rows = await db.execute<{ shop_save_token: string }>(
+    sql`select shop_save_token(${input.domain}, ${sealed}, ${input.scopes}, ${refresh},
+      ${iso(input.accessTokenExpiresAt)}::timestamptz, ${iso(input.refreshTokenExpiresAt)}::timestamptz)`,
   );
-  return rows[0]!.shop_install;
+  return rows[0]!.shop_save_token;
+}
+
+/**
+ * Erneuern des Tokens nur unter einer Sperre je Shop: Refresh-Tokens gelten einmal, zwei
+ * gleichzeitige Erneuerungen (App und Worker) würden sich sonst gegenseitig aussperren.
+ */
+export async function withShopTokenLock<T>(
+  db: Database,
+  domain: string,
+  fn: (tx: Executor) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`shop_token:${domain}`}))`);
+    return fn(tx);
+  });
 }
 
 /** app/uninstalled: Token löschen, Shop als deinstalliert markieren (im Shop-Kontext). */
 export async function markUninstalled(tx: Executor, shopId: string): Promise<void> {
   await tx
     .update(shops)
-    .set({ accessTokenEncrypted: null, uninstalledAt: new Date() })
+    .set({
+      accessTokenEncrypted: null,
+      refreshTokenEncrypted: null,
+      accessTokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+      uninstalledAt: new Date(),
+    })
     .where(eq(shops.id, shopId));
 }

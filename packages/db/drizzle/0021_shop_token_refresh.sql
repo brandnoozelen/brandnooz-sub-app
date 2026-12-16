@@ -1,0 +1,4 @@
+ALTER TABLE "shop_settings" ALTER COLUMN "order_tags" SET DEFAULT '{"enabled":false,"newCustomer":"Neukunde","prime":"Prime","alcohol":"Alkohol","subscriber":"Abonnent","gift":"Geschenk","primeSource":{"customerTag":"prime","metafield":""},"alcoholSource":{"customerTag":"alkohol","metafield":""}}'::jsonb;--> statement-breakpoint
+ALTER TABLE "shops" ADD COLUMN "refresh_token_encrypted" text;--> statement-breakpoint
+ALTER TABLE "shops" ADD COLUMN "access_token_expires_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "shops" ADD COLUMN "refresh_token_expires_at" timestamp with time zone;
